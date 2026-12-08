@@ -26,8 +26,8 @@ The app is static files, so any HTTPS host works. HTTPS is required for offline
 mode, keeping the screen awake and notifications.
 
 **GitHub Pages:** the included workflow (`.github/workflows/deploy.yml`) builds
-and deploys on every push to `main`. In the repo, go to **Settings → Pages →
-Source: GitHub Actions**. The app is then at `https://<user>.github.io/<repo>/`.
+and deploys on every push to the repo's default branch. In the repo, go to
+**Settings → Pages → Source: GitHub Actions**. The app is then at `https://<user>.github.io/<repo>/`.
 Pages on a *private* repo needs a paid GitHub plan; otherwise make the repo
 public or use the next option.
 
