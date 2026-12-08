@@ -1,0 +1,102 @@
+# Crux: a bouldering session timer
+
+A Hevy-style workout tracker for bouldering, built as a web app you install on
+your phone's home screen. No App Store or Xcode needed.
+
+- **Routines made of blocks.** Each block has a number of boulders, a rest time
+  and an optional target grade. The starter template is **5 warm-up boulders
+  with 1:00 rest, then 10 limit boulders with 5:00 rest**. Edit it or add your own.
+- **Rest timers between boulders.** Tap **Sent** or **Fell** on a boulder and
+  that block's rest timer starts. Use −15s, +15s or Skip, or tap the time for a
+  full-screen countdown you can read from the mat.
+- **The alarm rings your phone when the rest is up.** There's a heads-up beep
+  10 seconds before (configurable), then a full-screen "Rest's up" with the
+  next boulder.
+- **Auto-close.** A session with no activity for 2 hours (configurable) is saved
+  and closed on its own, with its end time set to your last activity.
+- **Logging and history.** Each boulder records grade (V-scale or Font), tries,
+  and sent or fell; one-try sends count as flashes. History shows time, sends,
+  top send and a grade pyramid per session and for the last 30 days.
+- Works offline, keeps the screen awake during a session, and stores everything
+  on the phone. Settings has export and import for backups.
+
+## Getting it on your phone
+
+The app is static files, so any HTTPS host works. HTTPS is required for offline
+mode, keeping the screen awake and notifications.
+
+**GitHub Pages:** the included workflow (`.github/workflows/deploy.yml`) builds
+and deploys on every push to `main`. In the repo, go to **Settings → Pages →
+Source: GitHub Actions**. The app is then at `https://<user>.github.io/<repo>/`.
+Pages on a *private* repo needs a paid GitHub plan; otherwise make the repo
+public or use the next option.
+
+**Netlify, Vercel or Cloudflare Pages (free, private repos OK):** import the
+repo with build command `npm run build` and output directory `dist`.
+
+**Then on an iPhone:** open the URL in Safari, tap **Share → Add to Home
+Screen**, and always launch Crux from that icon. (On Android, use Chrome's
+**Install app**.)
+
+## How the alarm works (read this once)
+
+Web apps can't schedule real system alarms the way native apps do, and on iPhone
+a web page's code is paused while the screen is locked. Crux works around that
+in two ways:
+
+| Setting | With the screen locked | Silent switch | Your music |
+| --- | --- | --- | --- |
+| **Lock-screen alarm on** (default) | Rings | Still rings | Paused while a rest runs |
+| **Lock-screen alarm off** | Silent until you open the app | Can mute it | Keeps playing; the alarm mixes in |
+
+With the lock-screen alarm on, starting a rest plays a generated audio track
+that is silent for the length of the rest and then beeps for 30 seconds. The
+phone's media player keeps playing it with the screen locked, so the alarm is
+on time. You'll see it as "Now Playing" on the lock screen. It follows your
+**media volume**.
+
+Either way, **Keep screen on** (default) stops the phone from sleeping during a
+session, so the app stays in the foreground while it sits on the mat.
+
+👉 Use **Settings → Test alarm** once on your phone. Tap it, lock the phone, and
+check that it rings after 10 seconds.
+
+Limits: iPhone web apps can't vibrate, so vibration only works on Android.
+Notifications are optional and only help when the rest ends while you're in
+another app (mainly on Android).
+
+## Development
+
+```bash
+npm install
+npm run dev        # http://localhost:5173 (also on your LAN; open it on your phone)
+npm test           # unit tests (session logic, timers, auto-close, alarm audio)
+npm run build      # type-check and build to dist/
+npm run preview    # serve the production build
+```
+
+Over plain `http://` on your LAN, the service worker, wake lock and
+notifications are disabled. Everything else works for quick testing.
+
+### Layout
+
+```
+src/
+  lib/
+    session.ts    pure session logic: logging, rest timers, auto-close, stats
+    tones.ts      alarm beeps + WAV generation for the lock-screen alarm
+    alarm.ts      audio / vibration / notifications / Now Playing
+    engine.ts     the clock: fires alarms, heads-up beeps, auto-close
+    actions.ts    all state changes (re-arms the alarm inside the tap)
+    store.ts      tiny persisted store (localStorage)
+  components/     screens: Climb, Routines, History, Settings
+sw-template.js    service worker (offline cache), built into dist/sw.js
+```
+
+## Ideas for later
+
+- Background push via Web Push and a small server, for an alarm that doesn't
+  need the media track (and keeps music playing).
+- Per-boulder notes and photos, gym colour circuits as a grade system.
+- A native wrapper (Capacitor) if you ever get a Mac with Xcode, for real
+  system alarms.
