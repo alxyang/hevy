@@ -180,7 +180,7 @@ export function SettingsScreen() {
           label="Keep screen on"
           checked={settings.keepAwake}
           onChange={(keepAwake) => set({ keepAwake })}
-          description="Stops the phone from sleeping while a session is running."
+          description="Stops the phone from sleeping during a session. Uses more battery; the alarm rings with the phone locked either way."
         />
         <div className="setting">
           <span className="setting-text">

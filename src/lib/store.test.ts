@@ -28,7 +28,7 @@ describe('loading saved data', () => {
   it('upgrades version 1: campus first on the untouched template, default warm-up, sessions without a checklist', () => {
     const custom = { ...v1Template, id: 'r2', name: 'Mine' };
     const state = coerceState({ version: 1, routines: [v1Template, custom], history: [oldSession], active: null, settings: {} })!;
-    expect(state.version).toBe(3);
+    expect(state.version).toBe(4);
     expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Campus', 'Warm-up', 'Limit']);
     expect(state.routines[1].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit']);
     expect(state.warmup.length).toBe(9);
@@ -58,6 +58,15 @@ describe('loading saved data', () => {
     expect('reached' in x).toBe(false);
   });
 
+  it('turns Keep screen on off once when upgrading to version 4', () => {
+    const old = coerceState({ version: 3, routines: [], warmup: [], history: [], active: null, settings: { keepAwake: true, volume: 0.5 } })!;
+    expect(old.version).toBe(4);
+    expect(old.settings.keepAwake).toBe(false);
+    expect(old.settings.volume).toBe(0.5);
+    const current = coerceState({ version: 4, routines: [], warmup: [], history: [], active: null, settings: { keepAwake: true } })!;
+    expect(current.settings.keepAwake).toBe(true);
+  });
+
   it('leaves version 3 routines alone', () => {
     const state = coerceState({ version: 3, routines: [v1Template], warmup: [], history: [], active: null, settings: {} })!;
     expect(state.routines[0].blocks).toHaveLength(2);
@@ -65,6 +74,6 @@ describe('loading saved data', () => {
 
   it('rejects things that are not a backup', () => {
     expect(coerceState({ hello: 'world' })).toBeNull();
-    expect(coerceState({ version: 4, routines: [], history: [] })).toBeNull();
+    expect(coerceState({ version: 5, routines: [], history: [] })).toBeNull();
   });
 });

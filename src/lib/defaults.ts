@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lockScreenAlarm: true,
   vibrate: true,
   notifications: false,
-  keepAwake: true,
+  keepAwake: false,
   warningSec: 10,
 };
 

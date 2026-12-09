@@ -25,8 +25,7 @@ your phone's home screen. No App Store or Xcode needed.
 - **Logging and history.** Each boulder records a grade (V-scale or Font) and
   Sent or Fell. Tap Sent twice to mark a flash. History shows time, sends,
   top send and a grade pyramid per session and for the last 30 days.
-- Works offline, keeps the screen awake during a session, and stores everything
-  on the phone. Settings has export and import for backups.
+- Works offline and stores everything on the phone. Settings has export and import for backups.
 
 ## Getting it on your phone
 
@@ -63,8 +62,9 @@ phone's media player keeps playing it with the screen locked, so the alarm is
 on time. You'll see it as "Now Playing" on the lock screen. It follows your
 **media volume**.
 
-Either way, **Keep screen on** (default) stops the phone from sleeping during a
-session, so the app stays in the foreground while it sits on the mat.
+**Keep screen on** (off by default, to save battery) stops the phone from
+sleeping during a session. Turn it on if you'd rather glance at the timer than
+unlock, or if you use the app with the lock-screen alarm off.
 
 👉 Use **Settings → Test alarm** once on your phone. Tap it, lock the phone, and
 check that it rings after 10 seconds.

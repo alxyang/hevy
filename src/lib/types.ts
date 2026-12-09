@@ -104,7 +104,7 @@ export interface Settings {
 }
 
 export interface AppState {
-  version: 3;
+  version: 4;
   routines: Routine[];
   /** Warm-up checklist shown at the start of every session. */
   warmup: WarmupExercise[];

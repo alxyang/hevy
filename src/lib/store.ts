@@ -36,7 +36,7 @@ const STORAGE_KEY = 'crux.state.v1';
 
 export function freshState(): AppState {
   return {
-    version: 3,
+    version: 4,
     routines: [limitTemplate()],
     warmup: defaultWarmup(),
     active: null,
@@ -88,14 +88,21 @@ export function coerceState(raw: unknown): AppState | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Omit<Partial<AppState>, 'version'> & { version?: number };
   const version = s.version;
-  if ((version !== 1 && version !== 2 && version !== 3) || !Array.isArray(s.routines) || !Array.isArray(s.history)) return null;
+  if ((version !== 1 && version !== 2 && version !== 3 && version !== 4) || !Array.isArray(s.routines) || !Array.isArray(s.history)) {
+    return null;
+  }
   return {
-    version: 3,
+    version: 4,
     routines: version < 3 ? s.routines.map((r) => upgradeTemplate(r, version)) : s.routines,
     warmup: Array.isArray(s.warmup) ? s.warmup : defaultWarmup(),
     history: s.history.map(upgradeSession),
     active: s.active ? upgradeSession(s.active) : null,
-    settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(s.settings ?? {}),
+      // Keep screen on used to be on by default; version 4 turns it off once to save battery.
+      ...(version < 4 ? { keepAwake: false } : {}),
+    },
     notice: s.notice ?? null,
   };
 }
