@@ -7,7 +7,7 @@ export function newItem(grade: string | null): SessionItem {
 }
 
 export function campusItem(ladder: number[], side: Side): SessionItem {
-  return { id: newId(), grade: null, result: null, doneAt: null, ladder: [...ladder], side, reached: null };
+  return { id: newId(), grade: null, result: null, doneAt: null, ladder: [...ladder], side, hits: [] };
 }
 
 export function isCampus(block: { kind?: string }): boolean {
@@ -89,10 +89,18 @@ export function parseLadder(text: string): number[] | null {
   return rungs.length >= 2 && rungs.length === parts.length ? rungs : null;
 }
 
-/** The rungs a campus attempt actually got to, e.g. [1, 3] on a 1-3-5 ladder. */
+/** Rungs on the board. Campus rows offer a button for each. */
+export const CAMPUS_RUNGS = 9;
+
+/** The rungs a campus attempt actually hit, e.g. [1, 3] on a 1-3-5 ladder. */
 export function rungsHit(item: SessionItem): number[] {
-  if (!item.ladder || item.reached == null) return [];
-  return item.ladder.slice(0, item.reached + 1);
+  return item.hits ?? [];
+}
+
+/** Buttons to show for a campus attempt: 1–9, or higher if the ladder goes higher. */
+export function rungButtons(item: SessionItem): number[] {
+  const top = Math.max(CAMPUS_RUNGS, ...(item.ladder ?? []), ...(item.hits ?? []));
+  return Array.from({ length: top }, (_, i) => i + 1);
 }
 
 /** e.g. "Limit · 4 of 10 · V5", or "Campus · 1-4-6 right" */
@@ -154,18 +162,18 @@ export function resultAfterTap(current: ItemResult | null, button: 'sent' | 'fel
 }
 
 /**
- * Log how far up the ladder a campus attempt got: `rungIndex` is the last
- * rung hit. Reaching the top counts as sent, anything less as fell. Tapping
- * the logged rung again clears the attempt.
+ * Tap a rung on a campus attempt: marks it hit, or un-marks it. Reaching the
+ * ladder's top rung (or higher) counts as sent, anything less as fell, and
+ * no rungs at all clears the attempt. The first rung tapped starts the rest.
  */
-export function logCampus(session: Session, blockId: string, itemId: string, rungIndex: number, now: number): Session {
+export function toggleCampusRung(session: Session, blockId: string, itemId: string, rung: number, now: number): Session {
   const item = session.blocks.find((b) => b.id === blockId)?.items.find((i) => i.id === itemId);
   if (!item?.ladder) return session;
-  if (item.reached === rungIndex) {
-    return logItem(mapItem(session, blockId, itemId, (i) => ({ ...i, reached: null })), blockId, itemId, null, now);
-  }
-  const result: ItemResult = rungIndex >= item.ladder.length - 1 ? 'sent' : 'fell';
-  return logItem(mapItem(session, blockId, itemId, (i) => ({ ...i, reached: rungIndex })), blockId, itemId, result, now);
+  const had = item.hits ?? [];
+  const hits = had.includes(rung) ? had.filter((r) => r !== rung) : [...had, rung].sort((a, b) => a - b);
+  const top = item.ladder[item.ladder.length - 1];
+  const result: ItemResult | null = hits.length === 0 ? null : Math.max(...hits) >= top ? 'sent' : 'fell';
+  return logItem(mapItem(session, blockId, itemId, (i) => ({ ...i, hits })), blockId, itemId, result, now);
 }
 
 /** Tick (or untick) a warm-up exercise. Counts as activity. */

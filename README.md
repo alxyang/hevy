@@ -7,11 +7,13 @@ your phone's home screen. No App Store or Xcode needed.
   to tick off (scapular pulls, cat-cow, cobra, wrist and hamstring stretches,
   finger curls, side-to-side squats, arm circles). Edit it under Routines.
 - **Routines made of blocks.** A boulder block has a number of boulders, a rest
-  time and an optional target grade. The starter template is **5 warm-up
-  boulders (1:00 rest), 10 limit boulders (5:00 rest), then campus**.
+  time and an optional target grade. The starter template is **campus, then
+  5 warm-up boulders (1:00 rest), then 10 limit boulders (5:00 rest)**.
 - **Campus.** Ladders 1-3-5, 1-4-6 and 1-3-6, each done leading left then
-  right, with 3:00 rest after each side. Tap the last rung you hit; the top
-  rung means you did the whole ladder. History shows what you hit on each side.
+  right, with 3:00 rest after each side. Each side shows rungs 1–9 with the
+  target ladder outlined; tap every rung you hit (tap again to undo). Reaching
+  the ladder's top rung counts as the full ladder. History shows what you hit
+  on each side.
 - **Rest timers between boulders.** Tap **Sent** (twice for a flash) or **Fell** on a boulder and
   that block's rest timer starts. Use −15s, +15s or Skip, or tap the time for a
   full-screen countdown you can read from the mat.

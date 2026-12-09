@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { campusBlock, DEFAULT_SETTINGS, defaultWarmup, limitTemplate } from './defaults';
-import type { AppState, Routine, Session } from './types';
+import { campusBlock, DEFAULT_LADDERS, DEFAULT_SETTINGS, defaultWarmup, limitTemplate } from './defaults';
+import type { AppState, Routine, RoutineBlock, Session, SessionItem } from './types';
 
 export interface Store<T> {
   get(): T;
@@ -36,7 +36,7 @@ const STORAGE_KEY = 'crux.state.v1';
 
 export function freshState(): AppState {
   return {
-    version: 2,
+    version: 3,
     routines: [limitTemplate()],
     warmup: defaultWarmup(),
     active: null,
@@ -46,33 +46,55 @@ export function freshState(): AppState {
   };
 }
 
-/** Sessions saved before the warm-up checklist existed have none. */
-function withWarmup(session: Session): Session {
-  return Array.isArray(session.warmup) ? session : { ...session, warmup: [] };
+/** Campus attempts saved in version 2 stored the index of the last rung reached; now they store the rungs hit. */
+function upgradeItem(item: SessionItem & { reached?: number | null }): SessionItem {
+  if (!item.ladder || item.hits) return item;
+  const { reached, ...rest } = item;
+  return { ...rest, hits: reached == null ? [] : item.ladder.slice(0, reached + 1) };
 }
 
-/** Version 1's starter template, untouched, gets the campus block that version 2's template has. */
-function addCampusToOldTemplate(routine: Routine): Routine {
-  const [warm, limit, ...rest] = routine.blocks;
-  const untouched =
-    routine.name === 'Limit bouldering' &&
-    rest.length === 0 &&
-    warm?.name === 'Warm-up' && warm.count === 5 && warm.restSec === 60 &&
-    limit?.name === 'Limit' && limit.count === 10 && limit.restSec === 300;
-  return untouched ? { ...routine, blocks: [...routine.blocks, campusBlock()] } : routine;
+/** Fill in what older sessions lack: the warm-up checklist and campus hits. */
+function upgradeSession(session: Session): Session {
+  return {
+    ...session,
+    warmup: Array.isArray(session.warmup) ? session.warmup : [],
+    blocks: session.blocks.map((b) => ({ ...b, items: b.items.map(upgradeItem) })),
+  };
+}
+
+const isWarmUp = (b?: RoutineBlock) => b?.name === 'Warm-up' && b.kind !== 'campus' && b.count === 5 && b.restSec === 60;
+const isLimit = (b?: RoutineBlock) => b?.name === 'Limit' && b.kind !== 'campus' && b.count === 10 && b.restSec === 300;
+const isDefaultCampus = (b?: RoutineBlock) =>
+  b?.kind === 'campus' && b.name === 'Campus' && b.restSec === 180 && JSON.stringify(b.ladders) === JSON.stringify(DEFAULT_LADDERS);
+
+/**
+ * Bring an untouched starter template up to today's layout (campus, then
+ * warm-up and limit boulders). Routines you have edited are left alone.
+ */
+function upgradeTemplate(routine: Routine, fromVersion: number): Routine {
+  if (routine.name !== 'Limit bouldering') return routine;
+  const [a, b, c, ...rest] = routine.blocks;
+  if (fromVersion === 1 && !c && isWarmUp(a) && isLimit(b)) {
+    return { ...routine, blocks: [campusBlock(), a, b] };
+  }
+  if (fromVersion === 2 && rest.length === 0 && isWarmUp(a) && isLimit(b) && isDefaultCampus(c)) {
+    return { ...routine, blocks: [c, a, b] };
+  }
+  return routine;
 }
 
 /** Accept a parsed object as app state if it looks like one, filling in anything added since it was saved. */
 export function coerceState(raw: unknown): AppState | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Omit<Partial<AppState>, 'version'> & { version?: number };
-  if ((s.version !== 1 && s.version !== 2) || !Array.isArray(s.routines) || !Array.isArray(s.history)) return null;
+  const version = s.version;
+  if ((version !== 1 && version !== 2 && version !== 3) || !Array.isArray(s.routines) || !Array.isArray(s.history)) return null;
   return {
-    version: 2,
-    routines: s.version === 1 ? s.routines.map(addCampusToOldTemplate) : s.routines,
+    version: 3,
+    routines: version < 3 ? s.routines.map((r) => upgradeTemplate(r, version)) : s.routines,
     warmup: Array.isArray(s.warmup) ? s.warmup : defaultWarmup(),
-    history: s.history.map(withWarmup),
-    active: s.active ? withWarmup(s.active) : null,
+    history: s.history.map(upgradeSession),
+    active: s.active ? upgradeSession(s.active) : null,
     settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) },
     notice: s.notice ?? null,
   };

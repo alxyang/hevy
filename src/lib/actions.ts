@@ -61,10 +61,10 @@ export function tapResult(blockId: string, itemId: string, button: 'sent' | 'fel
   if (item) logItem(blockId, itemId, S.resultAfterTap(item.result, button));
 }
 
-/** Tap a rung on a campus attempt: the last rung you hit. */
-export function logCampus(blockId: string, itemId: string, rungIndex: number): void {
+/** Tap a rung on a campus attempt to mark it hit (or not). */
+export function toggleCampusRung(blockId: string, itemId: string, rung: number): void {
   alarm.unlockAudio();
-  withTimerSync(() => updateActive((s) => S.logCampus(s, blockId, itemId, rungIndex, now())));
+  withTimerSync(() => updateActive((s) => S.toggleCampusRung(s, blockId, itemId, rung, now())));
 }
 
 export function toggleWarmup(itemId: string): void {

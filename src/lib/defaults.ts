@@ -32,16 +32,16 @@ export function campusBlock(ladders: number[][] = DEFAULT_LADDERS): RoutineBlock
   };
 }
 
-/** The starter template: 5 warm-ups (1:00 rest), 10 limit boulders (5:00 rest), then campus. */
+/** The starter template: campus, then 5 warm-up boulders (1:00 rest) and 10 limit boulders (5:00 rest). */
 export function limitTemplate(now = Date.now()): Routine {
   return {
     id: newId(),
     name: 'Limit bouldering',
     updatedAt: now,
     blocks: [
+      campusBlock(),
       { id: newId(), name: 'Warm-up', count: 5, restSec: 60, targetGrade: null },
       { id: newId(), name: 'Limit', count: 10, restSec: 300, targetGrade: null },
-      campusBlock(),
     ],
   };
 }

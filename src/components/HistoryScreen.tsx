@@ -131,7 +131,7 @@ function SessionDetail({ id }: { id: string }) {
                   <span className="log-grade">{formatLadder(item.ladder ?? [])}</span>
                   <span className="muted">{sideName(item.side)}</span>
                   <span className={`log-result ${item.result ?? ''}`}>
-                    {item.result === 'sent' ? '✓ Hit it' : `Hit ${formatLadder(rungsHit(item))}`}
+                    {item.result === 'sent' ? '✓ ' : ''}Hit {formatLadder(rungsHit(item))}
                   </span>
                 </li>
               ))}

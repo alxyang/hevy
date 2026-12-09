@@ -25,25 +25,46 @@ const oldSession = {
 };
 
 describe('loading saved data', () => {
-  it('upgrades version 1: campus on the untouched template, default warm-up, sessions without a checklist', () => {
+  it('upgrades version 1: campus first on the untouched template, default warm-up, sessions without a checklist', () => {
     const custom = { ...v1Template, id: 'r2', name: 'Mine' };
     const state = coerceState({ version: 1, routines: [v1Template, custom], history: [oldSession], active: null, settings: {} })!;
-    expect(state.version).toBe(2);
-    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit', 'Campus']);
+    expect(state.version).toBe(3);
+    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Campus', 'Warm-up', 'Limit']);
     expect(state.routines[1].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit']);
     expect(state.warmup.length).toBe(9);
     expect(state.history[0].warmup).toEqual([]);
     expect(state.history[0].blocks[0].items[0].result).toBe('sent');
   });
 
-  it('leaves version 2 routines alone, even if campus was removed', () => {
-    const state = coerceState({ version: 2, routines: [v1Template], warmup: [], history: [], active: null, settings: {} })!;
-    expect(state.routines[0].blocks).toHaveLength(2);
+  it('upgrades version 2: moves campus first on the untouched template, converts logged campus attempts', () => {
+    const campus = { id: 'c', kind: 'campus', name: 'Campus', count: 6, restSec: 180, targetGrade: null, ladders: [[1, 3, 5], [1, 4, 6], [1, 3, 6]] };
+    const v2Template = { ...v1Template, blocks: [...v1Template.blocks, campus] };
+    const edited = { ...v2Template, id: 'r2', blocks: [...v1Template.blocks, { ...campus, restSec: 120 }] };
+    const campusSession = {
+      ...oldSession,
+      warmup: [],
+      blocks: [{ id: 'cb', kind: 'campus', name: 'Campus', restSec: 180, items: [
+        { id: 'x', grade: null, result: 'fell', doneAt: 0, ladder: [1, 4, 6], side: 'L', reached: 1 },
+        { id: 'y', grade: null, result: null, doneAt: null, ladder: [1, 4, 6], side: 'R', reached: null },
+      ] }],
+    };
+    const state = coerceState({ version: 2, routines: [v2Template, edited], warmup: [], history: [campusSession], active: null, settings: {} })!;
+    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Campus', 'Warm-up', 'Limit']);
+    expect(state.routines[1].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit', 'Campus']);
     expect(state.warmup).toEqual([]);
+    const [x, y] = state.history[0].blocks[0].items;
+    expect(x.hits).toEqual([1, 4]);
+    expect(y.hits).toEqual([]);
+    expect('reached' in x).toBe(false);
+  });
+
+  it('leaves version 3 routines alone', () => {
+    const state = coerceState({ version: 3, routines: [v1Template], warmup: [], history: [], active: null, settings: {} })!;
+    expect(state.routines[0].blocks).toHaveLength(2);
   });
 
   it('rejects things that are not a backup', () => {
     expect(coerceState({ hello: 'world' })).toBeNull();
-    expect(coerceState({ version: 3, routines: [], history: [] })).toBeNull();
+    expect(coerceState({ version: 4, routines: [], history: [] })).toBeNull();
   });
 });

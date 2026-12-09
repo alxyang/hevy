@@ -14,7 +14,8 @@ import {
   skipTimer,
   resultAfterTap,
   describeRef,
-  logCampus,
+  toggleCampusRung,
+  rungButtons,
   parseLadder,
   rungsHit,
   toggleWarmup,
@@ -25,6 +26,12 @@ import type { Session } from './types';
 const T0 = 1_700_000_000_000;
 const MIN = 60_000;
 
+/** The template without its campus block, for the boulder tests. */
+function boulders() {
+  const r = limitTemplate(T0);
+  return { ...r, blocks: r.blocks.filter((b) => b.kind !== 'campus') };
+}
+
 function logNext(session: Session, result: 'sent' | 'fell', at: number): Session {
   const next = nextPending(session);
   if (!next) throw new Error('nothing left to log');
@@ -32,14 +39,14 @@ function logNext(session: Session, result: 'sent' | 'fell', at: number): Session
 }
 
 describe('template', () => {
-  it('is 5 warm-ups with 1:00 rest, 10 limit boulders with 5:00 rest, then campus with 3:00 rest', () => {
+  it('is campus with 3:00 rest, then 5 warm-ups with 1:00 rest and 10 limit boulders with 5:00 rest', () => {
     const r = limitTemplate(T0);
     expect(r.blocks.map((b) => [b.name, b.count, b.restSec])).toEqual([
+      ['Campus', 6, 180],
       ['Warm-up', 5, 60],
       ['Limit', 10, 300],
-      ['Campus', 6, 180],
     ]);
-    expect(r.blocks[2].ladders).toEqual([
+    expect(r.blocks[0].ladders).toEqual([
       [1, 3, 5],
       [1, 4, 6],
       [1, 3, 6],
@@ -48,15 +55,15 @@ describe('template', () => {
 
   it('becomes a session with one row per boulder and per campus side', () => {
     const s = createSession(limitTemplate(T0), T0);
-    expect(s.blocks.map((b) => b.items.length)).toEqual([5, 10, 6]);
+    expect(s.blocks.map((b) => b.items.length)).toEqual([6, 5, 10]);
     expect(s.timer).toBeNull();
-    expect(nextPending(s)?.block.name).toBe('Warm-up');
+    expect(nextPending(s)?.block.name).toBe('Campus');
   });
 });
 
 describe('rest timer', () => {
   it('starts the block rest after each logged boulder', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = logNext(s, 'sent', T0 + MIN);
     expect(s.timer).toEqual({ startedAt: T0 + MIN, endsAt: T0 + 2 * MIN, blockName: 'Warm-up' });
 
@@ -69,14 +76,14 @@ describe('rest timer', () => {
   });
 
   it('does not start after the very last boulder', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     for (let i = 0; nextPending(s); i++) s = logNext(s, 'sent', T0 + i * MIN);
     expect(nextPending(s)).toBeNull();
     expect(s.timer).toBeNull();
   });
 
   it('does not restart when changing the result of a logged boulder', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = logNext(s, 'sent', T0);
     const first = s.blocks[0].items[0];
     const timer = s.timer;
@@ -86,7 +93,7 @@ describe('rest timer', () => {
   });
 
   it('un-logging keeps the timer and frees the row', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = logNext(s, 'sent', T0);
     const id = s.blocks[0].items[0].id;
     s = logItem(s, s.blocks[0].id, id, null, T0 + 1000);
@@ -96,14 +103,14 @@ describe('rest timer', () => {
   });
 
   it('has no timer for blocks with zero rest', () => {
-    const routine = limitTemplate(T0);
+    const routine = boulders();
     routine.blocks[0].restSec = 0;
     const s = logNext(createSession(routine, T0), 'sent', T0);
     expect(s.timer).toBeNull();
   });
 
   it('can be extended, shortened and skipped', () => {
-    let s = logNext(createSession(limitTemplate(T0), T0), 'sent', T0);
+    let s = logNext(createSession(boulders(), T0), 'sent', T0);
     s = adjustTimer(s, 15_000, T0 + 1000);
     expect(s.timer?.endsAt).toBe(T0 + 75_000);
     s = adjustTimer(s, -15_000, T0 + 1000);
@@ -116,13 +123,13 @@ describe('rest timer', () => {
 
 describe('auto-close', () => {
   it('closes after the configured idle time', () => {
-    const s = createSession(limitTemplate(T0), T0);
+    const s = createSession(boulders(), T0);
     expect(shouldAutoClose(s, T0 + 119 * MIN, 120)).toBe(false);
     expect(shouldAutoClose(s, T0 + 120 * MIN, 120)).toBe(true);
   });
 
   it('counts logging as activity', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = logNext(s, 'sent', T0 + 100 * MIN);
     expect(shouldAutoClose(s, T0 + 150 * MIN, 120)).toBe(false);
     // The 1:00 rest it started counts too: idle from 101 min.
@@ -131,21 +138,21 @@ describe('auto-close', () => {
   });
 
   it('counts a running rest as activity', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = { ...s, timer: { startedAt: T0, endsAt: T0 + 30 * MIN, blockName: 'Long' } };
     expect(shouldAutoClose(s, T0 + 40 * MIN, 30)).toBe(false);
     expect(shouldAutoClose(s, T0 + 60 * MIN, 30)).toBe(true);
   });
 
   it('can be turned off', () => {
-    const s = createSession(limitTemplate(T0), T0);
+    const s = createSession(boulders(), T0);
     expect(shouldAutoClose(s, T0 + 1000 * MIN, 0)).toBe(false);
   });
 });
 
 describe('finishing', () => {
   it('keeps only logged boulders and drops empty blocks', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     s = logNext(s, 'sent', T0 + MIN);
     s = logNext(s, 'fell', T0 + 2 * MIN);
     const done = finalizeSession(s, T0 + 3 * MIN, 'finished')!;
@@ -155,13 +162,13 @@ describe('finishing', () => {
   });
 
   it('returns null when nothing was logged', () => {
-    expect(finalizeSession(createSession(limitTemplate(T0), T0), T0, 'auto-closed')).toBeNull();
+    expect(finalizeSession(createSession(boulders(), T0), T0, 'auto-closed')).toBeNull();
   });
 });
 
 describe('editing', () => {
   it('adds boulders with the last grade and removes only unlogged ones', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     const block = s.blocks[1];
     s = setGrade(s, block.id, block.items[9].id, 'V6', T0);
     expect(s.blocks[1].items[9].grade).toBe('V6');
@@ -175,7 +182,7 @@ describe('editing', () => {
 
 describe('stats', () => {
   it('counts sends, flashes and the top grade, and builds a pyramid', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     const [warm, limit] = s.blocks;
     const set = (blockId: string, itemId: string, grade: string, result: 'sent' | 'flash' | 'fell') => {
       s = setGrade(s, blockId, itemId, grade, T0);
@@ -209,7 +216,7 @@ describe('result buttons', () => {
   });
 
   it('a double tap on Sent gives a flash and starts the rest only once', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(boulders(), T0);
     const block = s.blocks[0];
     const id = block.items[0].id;
     s = logItem(s, block.id, id, resultAfterTap(null, 'sent'), T0);
@@ -222,47 +229,66 @@ describe('result buttons', () => {
 });
 
 describe('campus', () => {
-  const campusOf = (s: Session) => s.blocks[2];
+  const campusOf = (s: Session) => s.blocks[0];
+  const tap = (s: Session, item: number, ...rungs: number[]) => {
+    for (const r of rungs) s = toggleCampusRung(s, campusOf(s).id, campusOf(s).items[item].id, r, T0);
+    return s;
+  };
 
   it('does each ladder leading left, then right', () => {
     const items = campusOf(createSession(limitTemplate(T0), T0)).items;
     expect(items.map((i) => `${i.ladder?.join('')}${i.side}`)).toEqual(['135L', '135R', '146L', '146R', '136L', '136R']);
   });
 
-  it('logs the last rung hit: the top rung is a full ladder, less is a miss', () => {
-    let s = createSession(limitTemplate(T0), T0);
-    const block = campusOf(s);
-    s = logCampus(s, block.id, block.items[0].id, 2, T0);
-    s = logCampus(s, block.id, block.items[1].id, 1, T0 + MIN);
-    const [left, right] = campusOf(s).items;
-    expect(left).toMatchObject({ result: 'sent', reached: 2 });
-    expect(right).toMatchObject({ result: 'fell', reached: 1 });
-    expect(rungsHit(right)).toEqual([1, 3]);
+  it('offers rungs 1 to 9', () => {
+    const item = campusOf(createSession(limitTemplate(T0), T0)).items[0];
+    expect(rungButtons(item)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
-  it('starts the 3:00 rest after each side, and tapping the same rung clears it', () => {
+  it('records the rungs hit; reaching the top rung or higher is the full ladder', () => {
+    let s = createSession(limitTemplate(T0), T0);
+    s = tap(s, 0, 1, 3, 5);
+    s = tap(s, 1, 1, 3);
+    s = tap(s, 2, 1, 4, 7); // overshot 1-4-6
+    s = tap(s, 3, 4); // only noted the top rung reached
+    const [l1, r1, l2, r2] = campusOf(s).items;
+    expect(l1).toMatchObject({ result: 'sent', hits: [1, 3, 5] });
+    expect(r1).toMatchObject({ result: 'fell', hits: [1, 3] });
+    expect(l2).toMatchObject({ result: 'sent', hits: [1, 4, 7] });
+    expect(r2).toMatchObject({ result: 'fell', hits: [4] });
+    expect(rungsHit(r1)).toEqual([1, 3]);
+  });
+
+  it('keeps hits in order whatever order they are tapped', () => {
+    const s = tap(createSession(limitTemplate(T0), T0), 0, 5, 1, 3);
+    expect(campusOf(s).items[0].hits).toEqual([1, 3, 5]);
+  });
+
+  it('starts the 3:00 rest on the first rung only; untapping everything clears the attempt', () => {
     let s = createSession(limitTemplate(T0), T0);
     const block = campusOf(s);
-    s = logCampus(s, block.id, block.items[0].id, 2, T0);
+    const id = block.items[0].id;
+    s = toggleCampusRung(s, block.id, id, 1, T0);
     expect(s.timer).toEqual({ startedAt: T0, endsAt: T0 + 3 * MIN, blockName: 'Campus' });
-    // Correcting the rung doesn't restart the rest.
-    s = logCampus(s, block.id, block.items[0].id, 1, T0 + 5000);
+    s = toggleCampusRung(s, block.id, id, 3, T0 + 2000);
+    s = toggleCampusRung(s, block.id, id, 5, T0 + 3000);
     expect(s.timer?.startedAt).toBe(T0);
-    expect(campusOf(s).items[0]).toMatchObject({ result: 'fell', reached: 1 });
-    s = logCampus(s, block.id, block.items[0].id, 1, T0 + 6000);
-    expect(campusOf(s).items[0]).toMatchObject({ result: null, reached: null });
+    s = toggleCampusRung(s, block.id, id, 5, T0 + 4000);
+    expect(campusOf(s).items[0]).toMatchObject({ result: 'fell', hits: [1, 3] });
+    s = toggleCampusRung(s, block.id, id, 1, T0 + 5000);
+    s = toggleCampusRung(s, block.id, id, 3, T0 + 6000);
+    expect(campusOf(s).items[0]).toMatchObject({ result: null, hits: [], doneAt: null });
   });
 
   it('names the next attempt for the alarm', () => {
     let s = createSession(limitTemplate(T0), T0);
-    for (let i = 0; i < 15; i++) s = logNext(s, 'sent', T0);
     expect(describeRef(nextPending(s)!)).toBe('Campus · 1-3-5 left');
+    s = tap(s, 0, 1, 3, 5);
+    expect(describeRef(nextPending(s)!)).toBe('Campus · 1-3-5 right');
   });
 
   it('is not counted as boulders or sends', () => {
-    let s = createSession(limitTemplate(T0), T0);
-    const block = campusOf(s);
-    s = logCampus(s, block.id, block.items[0].id, 2, T0);
+    const s = tap(createSession(limitTemplate(T0), T0), 0, 1, 3, 5);
     expect(sessionStats(s)).toMatchObject({ logged: 1, boulders: 0, sends: 0 });
   });
 

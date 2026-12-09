@@ -48,10 +48,10 @@ export interface SessionItem {
   /** null until logged. For campus, sent = whole ladder, fell = stopped short. */
   result: ItemResult | null;
   doneAt: number | null;
-  /** Campus only: the ladder, the leading side, and the index of the last rung hit. */
+  /** Campus only: the target ladder, the leading side, and the rungs actually hit (ascending). */
   ladder?: number[];
   side?: Side;
-  reached?: number | null;
+  hits?: number[];
 }
 
 export interface SessionBlock {
@@ -104,7 +104,7 @@ export interface Settings {
 }
 
 export interface AppState {
-  version: 2;
+  version: 3;
   routines: Routine[];
   /** Warm-up checklist shown at the start of every session. */
   warmup: WarmupExercise[];

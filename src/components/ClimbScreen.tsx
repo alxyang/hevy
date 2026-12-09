@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as actions from '../lib/actions';
 import { dismissRinging } from '../lib/engine';
 import { isIOS, isStandalone, navigate, useNow } from '../lib/hooks';
-import { formatLadder, isCampus, nextPending, routineSummary, sessionStats } from '../lib/session';
+import { formatLadder, isCampus, nextPending, routineSummary, rungButtons, rungsHit, sessionStats, sideName } from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatDate, formatElapsed, formatRest } from '../lib/time';
 import type { ChecklistItem, Session, SessionBlock, SessionItem } from '../lib/types';
@@ -215,11 +215,7 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
       </div>
       {isCampus(block) ? (
         <>
-          <div className="item-row campus-row item-head muted small">
-            <span>Set</span>
-            <span>Ladder</span>
-            <span>Tap the last rung you hit</span>
-          </div>
+          <p className="campus-help muted small">Tap every rung you hit. Outlined rungs are the target ladder.</p>
           {block.items.map((item, i) => (
             <CampusRow key={item.id} blockId={block.id} item={item} set={Math.floor(i / 2) + 1} isNext={item.id === nextItemId} />
           ))}
@@ -332,25 +328,32 @@ function WarmupCard({ items }: { items: ChecklistItem[] }) {
 
 function CampusRow({ blockId, item, set, isNext }: { blockId: string; item: SessionItem; set: number; isNext: boolean }) {
   const ladder = item.ladder ?? [];
-  const reached = item.reached ?? -1;
+  const hits = rungsHit(item);
+  const side = sideName(item.side);
   return (
     <div className={`item-row campus-row ${isNext ? 'next' : ''} ${item.result ?? ''}`} data-item={item.id}>
-      <span className="item-num">
-        {set}
-        {item.side}
-      </span>
-      <span className="campus-ladder">
-        {formatLadder(ladder)}
-        <span className="muted small">{item.side === 'R' ? 'right' : 'left'}</span>
-      </span>
-      <div className="rungs" role="group" aria-label={`Last rung hit, ${formatLadder(ladder)} ${item.side === 'R' ? 'right' : 'left'}`}>
-        {ladder.map((rung, i) => (
+      <div className="campus-row-head">
+        <span className="item-num">
+          {set}
+          {item.side}
+        </span>
+        <span className="campus-ladder">
+          {formatLadder(ladder)} <span className="muted">{side}</span>
+        </span>
+        {hits.length > 0 && (
+          <span className={`campus-hit ${item.result ?? ''}`}>
+            {item.result === 'sent' ? '✓ ' : ''}Hit {formatLadder(hits)}
+          </span>
+        )}
+      </div>
+      <div className="rungs" role="group" aria-label={`Rungs hit, ${formatLadder(ladder)} ${side}`}>
+        {rungButtons(item).map((rung) => (
           <button
-            key={i}
-            className={`rung ${i <= reached ? 'hit' : ''}`}
-            aria-pressed={i === reached}
-            aria-label={`Hit rung ${rung}`}
-            onClick={() => actions.logCampus(blockId, item.id, i)}
+            key={rung}
+            className={`rung ${hits.includes(rung) ? 'hit' : ''} ${ladder.includes(rung) ? 'target' : ''}`}
+            aria-pressed={hits.includes(rung)}
+            aria-label={`Rung ${rung}`}
+            onClick={() => actions.toggleCampusRung(blockId, item.id, rung)}
           >
             {rung}
           </button>
