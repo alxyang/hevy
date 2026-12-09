@@ -18,8 +18,9 @@ export function RestBar({ session }: { session: Session }) {
   const setExpanded = fullScreenTimer.set;
   const timer = session.timer;
   if (!timer) return null;
-  const remaining = Math.max(0, timer.endsAt - now);
   const total = Math.max(1, timer.endsAt - timer.startedAt);
+  // `now` can lag up to a tick behind a just-started rest; never show more than the rest itself.
+  const remaining = Math.min(total, Math.max(0, timer.endsAt - now));
   const next = nextPending(session);
   const controls = (
     <div className="rest-controls">

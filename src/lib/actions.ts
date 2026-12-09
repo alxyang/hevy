@@ -8,7 +8,7 @@ import { limitTemplate } from './defaults';
 import { newId } from './id';
 import * as S from './session';
 import { appStore, coerceState, freshState } from './store';
-import type { ItemResult, RestTimer, Routine, Session, SessionItem, Settings } from './types';
+import type { ItemResult, RestTimer, Routine, Session, Settings, WarmupExercise } from './types';
 import { formatDuration, formatTime } from './time';
 
 const now = () => Date.now();
@@ -44,7 +44,7 @@ export function startSession(routineId: string | null): void {
   const st = appStore.get();
   if (st.active) return;
   const routine = routineId ? (st.routines.find((r) => r.id === routineId) ?? null) : null;
-  appStore.set({ ...st, active: S.createSession(routine, now()), notice: null });
+  appStore.set({ ...st, active: S.createSession(routine, now(), st.warmup), notice: null });
 }
 
 export function logItem(blockId: string, itemId: string, result: ItemResult | null): void {
@@ -52,8 +52,31 @@ export function logItem(blockId: string, itemId: string, result: ItemResult | nu
   withTimerSync(() => updateActive((s) => S.logItem(s, blockId, itemId, result, now())));
 }
 
-export function updateItem(blockId: string, itemId: string, patch: Partial<Pick<SessionItem, 'grade' | 'attempts'>>): void {
-  updateActive((s) => S.updateItem(s, blockId, itemId, patch, now()));
+/** A tap on Sent or Fell. Reads the stored result, so quick double taps can't act on a stale row. */
+export function tapResult(blockId: string, itemId: string, button: 'sent' | 'fell'): void {
+  const item = appStore
+    .get()
+    .active?.blocks.find((b) => b.id === blockId)
+    ?.items.find((i) => i.id === itemId);
+  if (item) logItem(blockId, itemId, S.resultAfterTap(item.result, button));
+}
+
+/** Tap a rung on a campus attempt: the last rung you hit. */
+export function logCampus(blockId: string, itemId: string, rungIndex: number): void {
+  alarm.unlockAudio();
+  withTimerSync(() => updateActive((s) => S.logCampus(s, blockId, itemId, rungIndex, now())));
+}
+
+export function toggleWarmup(itemId: string): void {
+  updateActive((s) => S.toggleWarmup(s, itemId, now()));
+}
+
+export function saveWarmup(list: WarmupExercise[]): void {
+  appStore.set((st) => ({ ...st, warmup: list.filter((w) => w.text.trim()).map((w) => ({ ...w, text: w.text.trim() })) }));
+}
+
+export function setGrade(blockId: string, itemId: string, grade: string | null): void {
+  updateActive((s) => S.setGrade(s, blockId, itemId, grade, now()));
 }
 
 export function addItem(blockId: string): void {

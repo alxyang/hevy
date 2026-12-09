@@ -1,15 +1,23 @@
 export type GradeSystem = 'v' | 'font';
 
-/** One group of boulders in a routine, e.g. "Warm-up: 5 boulders, 1:00 rest". */
+/** Boulders log a grade and sent/fell; campus logs how far up a rung ladder you got, per side. */
+export type BlockKind = 'boulder' | 'campus';
+export type Side = 'L' | 'R';
+
+/** One group in a routine, e.g. "Warm-up: 5 boulders, 1:00 rest". */
 export interface RoutineBlock {
   id: string;
+  /** Missing on blocks saved before campus existed: those are boulder blocks. */
+  kind?: BlockKind;
   name: string;
-  /** How many boulders the block has. */
+  /** How many boulders the block has. For campus: ladders × 2 sides. */
   count: number;
   /** Rest timer started after each boulder in this block. 0 = no timer. */
   restSec: number;
   /** Grade pre-filled on each boulder, if any. */
   targetGrade: string | null;
+  /** Campus only: rung ladders, e.g. [1, 3, 5]. Each is done leading left, then right. */
+  ladders?: number[][];
 }
 
 export interface Routine {
@@ -19,19 +27,36 @@ export interface Routine {
   updatedAt: number;
 }
 
-export type ItemResult = 'sent' | 'fell';
+export type ItemResult = 'sent' | 'flash' | 'fell';
+
+/** One exercise in the warm-up checklist, e.g. "Scapular pulls · 10". */
+export interface WarmupExercise {
+  id: string;
+  text: string;
+}
+
+/** A warm-up exercise as ticked off in a session. */
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
 export interface SessionItem {
   id: string;
   grade: string | null;
-  attempts: number;
-  /** null until the boulder is logged. */
+  /** null until logged. For campus, sent = whole ladder, fell = stopped short. */
   result: ItemResult | null;
   doneAt: number | null;
+  /** Campus only: the ladder, the leading side, and the index of the last rung hit. */
+  ladder?: number[];
+  side?: Side;
+  reached?: number | null;
 }
 
 export interface SessionBlock {
   id: string;
+  kind?: BlockKind;
   name: string;
   restSec: number;
   items: SessionItem[];
@@ -55,6 +80,8 @@ export interface Session {
   lastActivityAt: number;
   endedAt: number | null;
   endReason: EndReason | null;
+  /** The warm-up checklist, copied in when the session starts. */
+  warmup: ChecklistItem[];
   blocks: SessionBlock[];
   notes: string;
   timer: RestTimer | null;
@@ -77,8 +104,10 @@ export interface Settings {
 }
 
 export interface AppState {
-  version: 1;
+  version: 2;
   routines: Routine[];
+  /** Warm-up checklist shown at the start of every session. */
+  warmup: WarmupExercise[];
   active: Session | null;
   /** Finished sessions, newest first. */
   history: Session[];

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_SETTINGS, limitTemplate } from './defaults';
-import type { AppState } from './types';
+import { campusBlock, DEFAULT_SETTINGS, defaultWarmup, limitTemplate } from './defaults';
+import type { AppState, Routine, Session } from './types';
 
 export interface Store<T> {
   get(): T;
@@ -35,19 +35,44 @@ export function useStore<T, U>(store: Store<T>, selector: (s: T) => U): U {
 const STORAGE_KEY = 'crux.state.v1';
 
 export function freshState(): AppState {
-  return { version: 1, routines: [limitTemplate()], active: null, history: [], settings: DEFAULT_SETTINGS, notice: null };
+  return {
+    version: 2,
+    routines: [limitTemplate()],
+    warmup: defaultWarmup(),
+    active: null,
+    history: [],
+    settings: DEFAULT_SETTINGS,
+    notice: null,
+  };
 }
 
-/** Accept a parsed object as app state if it looks like one, filling in new settings. */
+/** Sessions saved before the warm-up checklist existed have none. */
+function withWarmup(session: Session): Session {
+  return Array.isArray(session.warmup) ? session : { ...session, warmup: [] };
+}
+
+/** Version 1's starter template, untouched, gets the campus block that version 2's template has. */
+function addCampusToOldTemplate(routine: Routine): Routine {
+  const [warm, limit, ...rest] = routine.blocks;
+  const untouched =
+    routine.name === 'Limit bouldering' &&
+    rest.length === 0 &&
+    warm?.name === 'Warm-up' && warm.count === 5 && warm.restSec === 60 &&
+    limit?.name === 'Limit' && limit.count === 10 && limit.restSec === 300;
+  return untouched ? { ...routine, blocks: [...routine.blocks, campusBlock()] } : routine;
+}
+
+/** Accept a parsed object as app state if it looks like one, filling in anything added since it was saved. */
 export function coerceState(raw: unknown): AppState | null {
   if (!raw || typeof raw !== 'object') return null;
-  const s = raw as Partial<AppState>;
-  if (s.version !== 1 || !Array.isArray(s.routines) || !Array.isArray(s.history)) return null;
+  const s = raw as Omit<Partial<AppState>, 'version'> & { version?: number };
+  if ((s.version !== 1 && s.version !== 2) || !Array.isArray(s.routines) || !Array.isArray(s.history)) return null;
   return {
-    version: 1,
-    routines: s.routines,
-    history: s.history,
-    active: s.active ?? null,
+    version: 2,
+    routines: s.version === 1 ? s.routines.map(addCampusToOldTemplate) : s.routines,
+    warmup: Array.isArray(s.warmup) ? s.warmup : defaultWarmup(),
+    history: s.history.map(withWarmup),
+    active: s.active ? withWarmup(s.active) : null,
     settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) },
     notice: s.notice ?? null,
   };

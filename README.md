@@ -3,10 +3,16 @@
 A Hevy-style workout tracker for bouldering, built as a web app you install on
 your phone's home screen. No App Store or Xcode needed.
 
-- **Routines made of blocks.** Each block has a number of boulders, a rest time
-  and an optional target grade. The starter template is **5 warm-up boulders
-  with 1:00 rest, then 10 limit boulders with 5:00 rest**. Edit it or add your own.
-- **Rest timers between boulders.** Tap **Sent** or **Fell** on a boulder and
+- **Warm-up checklist.** Every session starts with your warm-up exercises
+  to tick off (scapular pulls, cat-cow, cobra, wrist and hamstring stretches,
+  finger curls, side-to-side squats, arm circles). Edit it under Routines.
+- **Routines made of blocks.** A boulder block has a number of boulders, a rest
+  time and an optional target grade. The starter template is **5 warm-up
+  boulders (1:00 rest), 10 limit boulders (5:00 rest), then campus**.
+- **Campus.** Ladders 1-3-5, 1-4-6 and 1-3-6, each done leading left then
+  right, with 3:00 rest after each side. Tap the last rung you hit; the top
+  rung means you did the whole ladder. History shows what you hit on each side.
+- **Rest timers between boulders.** Tap **Sent** (twice for a flash) or **Fell** on a boulder and
   that block's rest timer starts. Use −15s, +15s or Skip, or tap the time for a
   full-screen countdown you can read from the mat.
 - **The alarm rings your phone when the rest is up.** There's a heads-up beep
@@ -14,8 +20,8 @@ your phone's home screen. No App Store or Xcode needed.
   next boulder.
 - **Auto-close.** A session with no activity for 2 hours (configurable) is saved
   and closed on its own, with its end time set to your last activity.
-- **Logging and history.** Each boulder records grade (V-scale or Font), tries,
-  and sent or fell; one-try sends count as flashes. History shows time, sends,
+- **Logging and history.** Each boulder records a grade (V-scale or Font) and
+  Sent or Fell. Tap Sent twice to mark a flash. History shows time, sends,
   top send and a grade pyramid per session and for the last 30 days.
 - Works offline, keeps the screen awake during a session, and stores everything
   on the phone. Settings has export and import for backups.

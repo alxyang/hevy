@@ -1,5 +1,5 @@
 import { newId } from './id';
-import type { Routine, Settings } from './types';
+import type { Routine, RoutineBlock, Settings, WarmupExercise } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   gradeSystem: 'v',
@@ -13,7 +13,26 @@ export const DEFAULT_SETTINGS: Settings = {
   warningSec: 10,
 };
 
-/** The starter template: 5 warm-ups with 1:00 rest, then 10 limit boulders with 5:00 rest. */
+export const DEFAULT_LADDERS = [
+  [1, 3, 5],
+  [1, 4, 6],
+  [1, 3, 6],
+];
+
+/** Campus: 1-3-5, 1-4-6, 1-3-6, each leading left then right, 3:00 rest after each. */
+export function campusBlock(ladders: number[][] = DEFAULT_LADDERS): RoutineBlock {
+  return {
+    id: newId(),
+    kind: 'campus',
+    name: 'Campus',
+    count: ladders.length * 2,
+    restSec: 180,
+    targetGrade: null,
+    ladders: ladders.map((l) => [...l]),
+  };
+}
+
+/** The starter template: 5 warm-ups (1:00 rest), 10 limit boulders (5:00 rest), then campus. */
 export function limitTemplate(now = Date.now()): Routine {
   return {
     id: newId(),
@@ -22,6 +41,22 @@ export function limitTemplate(now = Date.now()): Routine {
     blocks: [
       { id: newId(), name: 'Warm-up', count: 5, restSec: 60, targetGrade: null },
       { id: newId(), name: 'Limit', count: 10, restSec: 300, targetGrade: null },
+      campusBlock(),
     ],
   };
+}
+
+/** The default warm-up checklist: one set of each. */
+export function defaultWarmup(): WarmupExercise[] {
+  return [
+    'Scapular pulls · 10',
+    'Cat-cow · 30 sec',
+    'Cobra pose · 30 sec',
+    'Wrist stretch · 30 sec',
+    'Hamstring stretch, floor',
+    'Hamstring stretch, standing',
+    'Finger curls',
+    'Side-to-side squats',
+    'Arm circles, opposite directions',
+  ].map((text) => ({ id: newId(), text }));
 }

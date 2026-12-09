@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import * as actions from '../lib/actions';
 import { navigate } from '../lib/hooks';
-import { isFlash, pyramid, sessionStats } from '../lib/session';
+import { formatLadder, isCampus, isSend, pyramid, rungsHit, sessionStats, sideName } from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatDate, formatDuration, formatTime } from '../lib/time';
 import type { Session } from '../lib/types';
@@ -34,7 +34,7 @@ function HistoryList() {
         <>
           <div className="stat-grid">
             <Stat label="Sessions this week" value={week.length} />
-            <Stat label="Sends, last 30 days" value={recentItems.filter((i) => i.result === 'sent').length} />
+            <Stat label="Sends, last 30 days" value={recentItems.filter(isSend).length} />
           </div>
           <section className="card">
             <h2 className="card-title">Pyramid · last 30 days</h2>
@@ -59,7 +59,7 @@ function SessionRow({ session }: { session: Session }) {
         <span className="muted small">{formatDate(session.startedAt)}</span>
       </div>
       <div className="muted small">
-        {formatDuration(stats.durationMs)} · {stats.logged} boulders · {stats.sends} sends
+        {formatDuration(stats.durationMs)} · {stats.boulders} boulders · {stats.sends} sends
         {stats.topSend ? ` · top ${stats.topSend}` : ''}
         {session.endReason === 'auto-closed' ? ' · auto-closed' : ''}
       </div>
@@ -106,32 +106,53 @@ function SessionDetail({ id }: { id: string }) {
       </p>
       <div className="stat-grid four">
         <Stat label="Time" value={formatDuration(stats.durationMs)} />
-        <Stat label="Boulders" value={stats.logged} />
+        <Stat label="Boulders" value={stats.boulders} />
         <Stat label="Sends" value={stats.sends} />
         <Stat label="Top send" value={stats.topSend ?? '–'} />
       </div>
-      <section className="card">
-        <h2 className="card-title">Pyramid</h2>
-        <Pyramid rows={pyramid(items)} />
-      </section>
-      {session.blocks.map((b) => (
+      {session.warmup.length > 0 && (
+        <p className="muted small">
+          Warm-up checklist: {session.warmup.filter((w) => w.done).length} of {session.warmup.length} done
+        </p>
+      )}
+      {stats.boulders > 0 && (
+        <section className="card">
+          <h2 className="card-title">Pyramid</h2>
+          <Pyramid rows={pyramid(items)} />
+        </section>
+      )}
+      {session.blocks.map((b) =>
+        isCampus(b) ? (
+          <section key={b.id} className="card">
+            <h2 className="card-title">{b.name}</h2>
+            <ul className="log-list campus-log">
+              {b.items.map((item) => (
+                <li key={item.id} className="log-item">
+                  <span className="log-grade">{formatLadder(item.ladder ?? [])}</span>
+                  <span className="muted">{sideName(item.side)}</span>
+                  <span className={`log-result ${item.result ?? ''}`}>
+                    {item.result === 'sent' ? '✓ Hit it' : `Hit ${formatLadder(rungsHit(item))}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
         <section key={b.id} className="card">
           <h2 className="card-title">{b.name}</h2>
           <ol className="log-list">
             {b.items.map((item) => (
               <li key={item.id} className={`log-item ${item.result ?? ''}`}>
                 <span className="log-grade">{item.grade ?? '–'}</span>
-                <span className="muted">
-                  {item.attempts} {item.attempts === 1 ? 'try' : 'tries'}
-                </span>
                 <span className={`log-result ${item.result ?? ''}`}>
-                  {isFlash(item) ? '⚡ Flash' : item.result === 'sent' ? 'Sent' : 'Fell'}
+                  {item.result === 'flash' ? 'Flash' : item.result === 'sent' ? 'Sent' : 'Fell'}
                 </span>
               </li>
             ))}
           </ol>
         </section>
-      ))}
+        ),
+      )}
       {session.notes && (
         <section className="card">
           <h2 className="card-title">Notes</h2>

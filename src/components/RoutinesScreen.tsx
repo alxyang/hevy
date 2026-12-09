@@ -1,21 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as actions from '../lib/actions';
 import { navigate } from '../lib/hooks';
 import { newId } from '../lib/id';
-import { routineSummary } from '../lib/session';
+import { campusBlock } from '../lib/defaults';
+import { formatLadder, isCampus, parseLadder, routineSummary } from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatRest } from '../lib/time';
-import type { Routine, RoutineBlock } from '../lib/types';
+import type { Routine, RoutineBlock, WarmupExercise } from '../lib/types';
 import { BackIcon } from './Icons';
 import { GradePicker, RestPicker, Stepper } from './Pickers';
 import { ConfirmSheet, type ConfirmRequest } from './Sheet';
 
 export function RoutinesScreen({ id }: { id: string | null }) {
+  if (id === 'warmup') return <WarmupEditor />;
   return id ? <RoutineEditor key={id} id={id} /> : <RoutineList />;
 }
 
 function RoutineList() {
   const routines = useApp((s) => s.routines);
+  const warmupCount = useApp((s) => s.warmup.length);
   const hasActive = useApp((s) => s.active !== null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
@@ -32,6 +35,17 @@ function RoutineList() {
           + New
         </button>
       </header>
+      <div className="card routine-card">
+        <div className="routine-card-text">
+          <div className="card-title">Warm-up checklist</div>
+          <div className="muted small">
+            {warmupCount === 0 ? 'Empty, so it is hidden in sessions' : `${warmupCount} exercises, shown at the start of every session`}
+          </div>
+        </div>
+        <button className="btn" onClick={() => navigate('routines', 'warmup')}>
+          Edit
+        </button>
+      </div>
       {routines.map((r) => (
         <div key={r.id} className="card">
           <div className="card-title">{r.name}</div>
@@ -114,19 +128,22 @@ function RoutineEditor({ id }: { id: string }) {
       ...d,
       blocks: [...d.blocks, { id: newId(), name: `Block ${d.blocks.length + 1}`, count: 5, restSec: 120, targetGrade: null }],
     }));
+  const addCampus = () => setDraft((d) => ({ ...d, blocks: [...d.blocks, campusBlock()] }));
+  const setLadders = (blockId: string, ladders: number[][]) => setBlock(blockId, { ladders, count: ladders.length * 2 });
 
   const save = () => {
     actions.saveRoutine({
       ...draft,
       name: draft.name.trim() || 'Untitled routine',
-      blocks: draft.blocks.map((b) => ({ ...b, name: b.name.trim() || 'Boulders' })),
+      blocks: draft.blocks.map((b) => ({ ...b, name: b.name.trim() || (isCampus(b) ? 'Campus' : 'Boulders') })),
     });
     navigate('routines');
   };
 
   const restBlock = draft.blocks.find((b) => b.id === restFor);
   const gradeBlock = draft.blocks.find((b) => b.id === gradeFor);
-  const total = draft.blocks.reduce((n, b) => n + b.count, 0);
+  const boulders = draft.blocks.filter((b) => !isCampus(b)).reduce((n, b) => n + b.count, 0);
+  const campusAttempts = draft.blocks.filter(isCampus).reduce((n, b) => n + b.count, 0);
 
   return (
     <div className="page">
@@ -146,8 +163,9 @@ function RoutineEditor({ id }: { id: string }) {
       </label>
 
       <p className="muted small">
-        Each block is a group of boulders. After you log a boulder, the block's rest timer starts and alarms when it's
-        time to climb again. {total} boulders in total.
+        Each block is a group of boulders or campus ladders. After you log one, the block's rest timer starts and
+        alarms when it's time to go again. {boulders} boulders
+        {campusAttempts > 0 ? ` and ${campusAttempts} campus attempts` : ''} in total.
       </p>
 
       {draft.blocks.map((b, i) => (
@@ -166,28 +184,62 @@ function RoutineEditor({ id }: { id: string }) {
               </button>
             </div>
           </div>
-          <div className="editor-row">
-            <span>Boulders</span>
-            <Stepper value={b.count} min={1} max={50} label="boulders" onChange={(count) => setBlock(b.id, { count })} />
-          </div>
-          <div className="editor-row">
-            <span>Rest after each</span>
-            <button className="chip" onClick={() => setRestFor(b.id)}>
-              ⏱ {formatRest(b.restSec)}
-            </button>
-          </div>
-          <div className="editor-row">
-            <span>Target grade</span>
-            <button className="chip" onClick={() => setGradeFor(b.id)}>
-              {b.targetGrade ?? 'None'}
-            </button>
-          </div>
+          {isCampus(b) ? (
+            <>
+              <div className="editor-row">
+                <span>
+                  Ladders <span className="muted small">· each done leading left, then right</span>
+                </span>
+              </div>
+              {(b.ladders ?? []).map((ladder, li) => (
+                <LadderInput
+                  key={li}
+                  value={ladder}
+                  onChange={(l) => setLadders(b.id, (b.ladders ?? []).map((x, xi) => (xi === li ? l : x)))}
+                  onRemove={() => setLadders(b.id, (b.ladders ?? []).filter((_, xi) => xi !== li))}
+                />
+              ))}
+              <button className="link" onClick={() => setLadders(b.id, [...(b.ladders ?? []), [1, 3, 5]])}>
+                + Add ladder
+              </button>
+              <div className="editor-row">
+                <span>Rest after each side</span>
+                <button className="chip" onClick={() => setRestFor(b.id)}>
+                  ⏱ {formatRest(b.restSec)}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="editor-row">
+                <span>Boulders</span>
+                <Stepper value={b.count} min={1} max={50} label="boulders" onChange={(count) => setBlock(b.id, { count })} />
+              </div>
+              <div className="editor-row">
+                <span>Rest after each</span>
+                <button className="chip" onClick={() => setRestFor(b.id)}>
+                  ⏱ {formatRest(b.restSec)}
+                </button>
+              </div>
+              <div className="editor-row">
+                <span>Target grade</span>
+                <button className="chip" onClick={() => setGradeFor(b.id)}>
+                  {b.targetGrade ?? 'None'}
+                </button>
+              </div>
+            </>
+          )}
         </section>
       ))}
 
-      <button className="btn btn-block" onClick={add}>
-        + Add block
-      </button>
+      <div className="card-actions">
+        <button className="btn" onClick={add}>
+          + Boulder block
+        </button>
+        <button className="btn" onClick={addCampus}>
+          + Campus block
+        </button>
+      </div>
 
       {restBlock && (
         <RestPicker
@@ -205,6 +257,89 @@ function RoutineEditor({ id }: { id: string }) {
           onClose={() => setGradeFor(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** A ladder typed as "1-3-5" or "135". Only valid ladders are passed up; a bad entry reverts on blur. */
+function LadderInput({ value, onChange, onRemove }: { value: number[]; onChange: (l: number[]) => void; onRemove: () => void }) {
+  const [text, setText] = useState(formatLadder(value));
+  const input = useRef<HTMLInputElement>(null);
+  // Follow outside changes (e.g. a ladder above was removed) unless the user is typing here.
+  useEffect(() => {
+    if (document.activeElement !== input.current) setText(formatLadder(value));
+  }, [value]);
+  return (
+    <div className="ladder-input">
+      <input
+        ref={input}
+        value={text}
+        inputMode="numeric"
+        aria-label="Ladder rungs"
+        aria-invalid={parseLadder(text) === null}
+        placeholder="1-3-5"
+        onChange={(e) => {
+          setText(e.target.value);
+          const ladder = parseLadder(e.target.value);
+          if (ladder) onChange(ladder);
+        }}
+        onBlur={() => setText(formatLadder(value))}
+      />
+      <button className="icon-btn danger" aria-label="Remove ladder" onClick={onRemove}>
+        ✕
+      </button>
+    </div>
+  );
+}
+
+function WarmupEditor() {
+  const saved = useApp((s) => s.warmup);
+  const [draft, setDraft] = useState<WarmupExercise[]>(() => saved.map((w) => ({ ...w })));
+
+  const set = (id: string, text: string) => setDraft((d) => d.map((w) => (w.id === id ? { ...w, text } : w)));
+  const move = (index: number, delta: number) =>
+    setDraft((d) => {
+      const list = [...d];
+      const [w] = list.splice(index, 1);
+      list.splice(index + delta, 0, w);
+      return list;
+    });
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <button className="icon-btn" aria-label="Back" onClick={() => navigate('routines')}>
+          <BackIcon />
+        </button>
+        <h1>Warm-up checklist</h1>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            actions.saveWarmup(draft);
+            navigate('routines');
+          }}
+        >
+          Save
+        </button>
+      </header>
+      <p className="muted small">Shown at the top of every session to tick off. Changes apply to sessions you start from now on.</p>
+      {draft.map((w, i) => (
+        <div key={w.id} className="warmup-edit-row">
+          <input value={w.text} aria-label={`Exercise ${i + 1}`} placeholder="e.g. Scapular pulls · 10" onChange={(e) => set(w.id, e.target.value)} />
+          <button className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+            ↑
+          </button>
+          <button className="icon-btn" aria-label="Move down" disabled={i === draft.length - 1} onClick={() => move(i, 1)}>
+            ↓
+          </button>
+          <button className="icon-btn danger" aria-label="Remove exercise" onClick={() => setDraft((d) => d.filter((x) => x.id !== w.id))}>
+            ✕
+          </button>
+        </div>
+      ))}
+      <button className="btn btn-block" onClick={() => setDraft((d) => [...d, { id: newId(), text: '' }])}>
+        + Add exercise
+      </button>
     </div>
   );
 }

@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import * as actions from '../lib/actions';
 import { dismissRinging } from '../lib/engine';
 import { isIOS, isStandalone, navigate, useNow } from '../lib/hooks';
-import { isFlash, nextPending, routineSummary, sessionStats } from '../lib/session';
+import { formatLadder, isCampus, nextPending, routineSummary, sessionStats } from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatDate, formatElapsed, formatRest } from '../lib/time';
-import type { Session, SessionBlock, SessionItem } from '../lib/types';
-import { GradePicker, RestPicker, Stepper } from './Pickers';
+import type { ChecklistItem, Session, SessionBlock, SessionItem } from '../lib/types';
+import { GradePicker, RestPicker } from './Pickers';
 import { ConfirmSheet, Sheet, type ConfirmRequest } from './Sheet';
 
 export function ClimbScreen() {
@@ -63,7 +63,7 @@ function LastSessionLine({ session }: { session: Session }) {
   const stats = sessionStats(session);
   return (
     <div className="muted small">
-      {formatDate(session.startedAt)} · {stats.logged} boulders · {stats.sends} sends
+      {formatDate(session.startedAt)} · {stats.boulders} boulders · {stats.sends} sends
       {stats.topSend ? ` · top ${stats.topSend}` : ''}
     </div>
   );
@@ -128,7 +128,7 @@ function SessionView({ session }: { session: Session }) {
     const unlogged = stats.planned - stats.logged;
     setConfirm({
       title: 'Finish session?',
-      message: unlogged > 0 ? `${unlogged} boulder${unlogged === 1 ? '' : 's'} not logged will be left out.` : undefined,
+      message: unlogged > 0 ? `${unlogged} unlogged ${unlogged === 1 ? 'entry' : 'entries'} will be left out.` : undefined,
       confirmLabel: 'Finish',
       onConfirm: () => {
         dismissRinging();
@@ -151,6 +151,8 @@ function SessionView({ session }: { session: Session }) {
           Finish
         </button>
       </header>
+
+      <WarmupCard items={session.warmup} />
 
       {session.blocks.map((block) => (
         <BlockCard key={block.id} block={block} nextItemId={nextId} />
@@ -211,16 +213,30 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
           ⏱ {formatRest(block.restSec)}
         </button>
       </div>
-      <div className="item-row item-head muted small">
-        <span>#</span>
-        <span>Grade</span>
-        <span>Tries</span>
-        <span>Result</span>
-      </div>
-      {block.items.map((item, i) => (
-        <ItemRow key={item.id} blockId={block.id} item={item} index={i} isNext={item.id === nextItemId} />
-      ))}
-      <div className="block-foot">
+      {isCampus(block) ? (
+        <>
+          <div className="item-row campus-row item-head muted small">
+            <span>Set</span>
+            <span>Ladder</span>
+            <span>Tap the last rung you hit</span>
+          </div>
+          {block.items.map((item, i) => (
+            <CampusRow key={item.id} blockId={block.id} item={item} set={Math.floor(i / 2) + 1} isNext={item.id === nextItemId} />
+          ))}
+        </>
+      ) : (
+        <>
+          <div className="item-row item-head muted small">
+            <span>#</span>
+            <span>Grade</span>
+            <span>Result · tap Sent twice for a flash</span>
+          </div>
+          {block.items.map((item, i) => (
+            <ItemRow key={item.id} blockId={block.id} item={item} index={i} isNext={item.id === nextItemId} />
+          ))}
+        </>
+      )}
+      {!isCampus(block) && <div className="block-foot">
         <button className="link" onClick={() => actions.addItem(block.id)}>
           + Add boulder
         </button>
@@ -229,7 +245,7 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
             Remove last
           </button>
         )}
-      </div>
+      </div>}
       {editingRest && (
         <RestPicker
           title={`${block.name} rest`}
@@ -245,19 +261,26 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
 function ItemRow({ blockId, item, index, isNext }: { blockId: string; item: SessionItem; index: number; isNext: boolean }) {
   const system = useApp((s) => s.settings.gradeSystem);
   const [picking, setPicking] = useState(false);
-  const toggle = (result: 'sent' | 'fell') => actions.logItem(blockId, item.id, item.result === result ? null : result);
+  const sendOn = item.result === 'sent' || item.result === 'flash';
   return (
     <div className={`item-row ${isNext ? 'next' : ''} ${item.result ?? ''}`} data-item={item.id}>
       <span className="item-num">{index + 1}</span>
       <button className={`grade-chip ${item.grade ? '' : 'empty'}`} onClick={() => setPicking(true)}>
         {item.grade ?? 'Grade'}
       </button>
-      <Stepper value={item.attempts} label="tries" onChange={(attempts) => actions.updateItem(blockId, item.id, { attempts })} />
       <div className="result-buttons">
-        <button className={`res res-sent ${item.result === 'sent' ? 'on' : ''}`} aria-pressed={item.result === 'sent'} onClick={() => toggle('sent')}>
-          {item.result === 'sent' && isFlash(item) ? '⚡ Flash' : 'Sent'}
+        <button
+          className={`res res-sent ${sendOn ? 'on' : ''} ${item.result === 'flash' ? 'flash' : ''}`}
+          aria-pressed={sendOn}
+          onClick={() => actions.tapResult(blockId, item.id, 'sent')}
+        >
+          {item.result === 'flash' ? 'Flash' : 'Sent'}
         </button>
-        <button className={`res res-fell ${item.result === 'fell' ? 'on' : ''}`} aria-pressed={item.result === 'fell'} onClick={() => toggle('fell')}>
+        <button
+          className={`res res-fell ${item.result === 'fell' ? 'on' : ''}`}
+          aria-pressed={item.result === 'fell'}
+          onClick={() => actions.tapResult(blockId, item.id, 'fell')}
+        >
           Fell
         </button>
       </div>
@@ -265,10 +288,74 @@ function ItemRow({ blockId, item, index, isNext }: { blockId: string; item: Sess
         <GradePicker
           value={item.grade}
           system={system}
-          onPick={(grade) => actions.updateItem(blockId, item.id, { grade })}
+          onPick={(grade) => actions.setGrade(blockId, item.id, grade)}
           onClose={() => setPicking(false)}
         />
       )}
+    </div>
+  );
+}
+
+function WarmupCard({ items }: { items: ChecklistItem[] }) {
+  const done = items.filter((i) => i.done).length;
+  const allDone = items.length > 0 && done === items.length;
+  const [open, setOpen] = useState(!allDone);
+  // Fold away once everything is ticked.
+  useEffect(() => {
+    if (allDone) setOpen(false);
+  }, [allDone]);
+  if (items.length === 0) return null;
+  return (
+    <section className={`card warmup ${allDone ? 'complete' : ''}`}>
+      <button className="warmup-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <h2 className="block-name">Warm-up checklist</h2>
+        <span className="warmup-count">{allDone ? '✓ Done' : `${done}/${items.length}`}</span>
+        <span className="muted" aria-hidden>
+          {open ? '▾' : '▸'}
+        </span>
+      </button>
+      {open && (
+        <ul className="checklist">
+          {items.map((item) => (
+            <li key={item.id}>
+              <label className={`check-row ${item.done ? 'done' : ''}`}>
+                <input type="checkbox" checked={item.done} onChange={() => actions.toggleWarmup(item.id)} />
+                <span>{item.text}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function CampusRow({ blockId, item, set, isNext }: { blockId: string; item: SessionItem; set: number; isNext: boolean }) {
+  const ladder = item.ladder ?? [];
+  const reached = item.reached ?? -1;
+  return (
+    <div className={`item-row campus-row ${isNext ? 'next' : ''} ${item.result ?? ''}`} data-item={item.id}>
+      <span className="item-num">
+        {set}
+        {item.side}
+      </span>
+      <span className="campus-ladder">
+        {formatLadder(ladder)}
+        <span className="muted small">{item.side === 'R' ? 'right' : 'left'}</span>
+      </span>
+      <div className="rungs" role="group" aria-label={`Last rung hit, ${formatLadder(ladder)} ${item.side === 'R' ? 'right' : 'left'}`}>
+        {ladder.map((rung, i) => (
+          <button
+            key={i}
+            className={`rung ${i <= reached ? 'hit' : ''}`}
+            aria-pressed={i === reached}
+            aria-label={`Hit rung ${rung}`}
+            onClick={() => actions.logCampus(blockId, item.id, i)}
+          >
+            {rung}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
