@@ -25,18 +25,19 @@ const oldSession = {
 };
 
 describe('loading saved data', () => {
-  it('upgrades version 1: campus first on the untouched template, default warm-up, sessions without a checklist', () => {
+  it('upgrades version 1: hangboard and campus on the untouched template, default warm-up, sessions without a checklist', () => {
     const custom = { ...v1Template, id: 'r2', name: 'Mine' };
     const state = coerceState({ version: 1, routines: [v1Template, custom], history: [oldSession], active: null, settings: {} })!;
     expect(state.version).toBe(4);
-    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Campus', 'Warm-up', 'Limit']);
+    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Hangboard', 'Hangboard', 'Campus', 'Warm-up', 'Limit']);
+    expect(state.routines[0].blocks.map((b) => b.edgeMm)).toEqual([15, 20, undefined, undefined, undefined]);
     expect(state.routines[1].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit']);
     expect(state.warmup.length).toBe(9);
     expect(state.history[0].warmup).toEqual([]);
     expect(state.history[0].blocks[0].items[0].result).toBe('sent');
   });
 
-  it('upgrades version 2: moves campus first on the untouched template, converts logged campus attempts', () => {
+  it('upgrades version 2: hangboard, then campus, on the untouched template; converts logged campus attempts', () => {
     const campus = { id: 'c', kind: 'campus', name: 'Campus', count: 6, restSec: 180, targetGrade: null, ladders: [[1, 3, 5], [1, 4, 6], [1, 3, 6]] };
     const v2Template = { ...v1Template, blocks: [...v1Template.blocks, campus] };
     const edited = { ...v2Template, id: 'r2', blocks: [...v1Template.blocks, { ...campus, restSec: 120 }] };
@@ -49,7 +50,7 @@ describe('loading saved data', () => {
       ] }],
     };
     const state = coerceState({ version: 2, routines: [v2Template, edited], warmup: [], history: [campusSession], active: null, settings: {} })!;
-    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Campus', 'Warm-up', 'Limit']);
+    expect(state.routines[0].blocks.map((b) => b.name)).toEqual(['Hangboard', 'Hangboard', 'Campus', 'Warm-up', 'Limit']);
     expect(state.routines[1].blocks.map((b) => b.name)).toEqual(['Warm-up', 'Limit', 'Campus']);
     expect(state.warmup).toEqual([]);
     const [x, y] = state.history[0].blocks[0].items;
@@ -67,8 +68,20 @@ describe('loading saved data', () => {
     expect(current.settings.keepAwake).toBe(true);
   });
 
-  it('leaves version 3 routines alone', () => {
-    const state = coerceState({ version: 3, routines: [v1Template], warmup: [], history: [], active: null, settings: {} })!;
+  it('upgrades version 3: adds hangboard before campus on the untouched template only', () => {
+    const campus = { id: 'c', kind: 'campus', name: 'Campus', count: 6, restSec: 180, targetGrade: null, ladders: [[1, 3, 5], [1, 4, 6], [1, 3, 6]] };
+    const v3Template = { ...v1Template, blocks: [campus, ...v1Template.blocks] };
+    const edited = { ...v3Template, id: 'r2', blocks: [campus, v1Template.blocks[0]] };
+    const state = coerceState({ version: 3, routines: [v3Template, edited], warmup: [], history: [], active: null, settings: {} })!;
+    const [hang15, hang20, ...rest] = state.routines[0].blocks;
+    expect(hang15).toMatchObject({ kind: 'hang', edgeMm: 15, count: 4, restSec: 60 });
+    expect(hang20).toMatchObject({ kind: 'hang', edgeMm: 20, count: 4, restSec: 60 });
+    expect(rest.map((b) => b.id)).toEqual(['c', 'b1', 'b2']);
+    expect(state.routines[1].blocks.map((b) => b.id)).toEqual(['c', 'b1']);
+  });
+
+  it('leaves version 4 routines alone', () => {
+    const state = coerceState({ version: 4, routines: [v1Template], warmup: [], history: [], active: null, settings: {} })!;
     expect(state.routines[0].blocks).toHaveLength(2);
   });
 

@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import * as actions from '../lib/actions';
 import { navigate } from '../lib/hooks';
-import { formatLadder, isCampus, isSend, pyramid, rungsHit, sessionStats, sideName } from '../lib/session';
+import {
+  blockTitle,
+  boulderItems,
+  campusLabel,
+  formatLadder,
+  isCampus,
+  isHang,
+  isSend,
+  pyramid,
+  rungsHit,
+  sessionStats,
+  sideName,
+} from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatDate, formatDuration, formatTime } from '../lib/time';
 import type { Session } from '../lib/types';
@@ -21,7 +33,7 @@ function HistoryList() {
   const [now] = useState(() => Date.now());
   const recent = history.filter((s) => s.startedAt >= now - 30 * DAY);
   const week = history.filter((s) => s.startedAt >= now - 7 * DAY);
-  const recentItems = recent.flatMap((s) => s.blocks.flatMap((b) => b.items));
+  const recentItems = recent.flatMap(boulderItems);
 
   return (
     <div className="page">
@@ -90,7 +102,6 @@ function SessionDetail({ id }: { id: string }) {
     );
   }
   const stats = sessionStats(session);
-  const items = session.blocks.flatMap((b) => b.items);
   return (
     <div className="page">
       <header className="page-head">
@@ -118,7 +129,7 @@ function SessionDetail({ id }: { id: string }) {
       {stats.boulders > 0 && (
         <section className="card">
           <h2 className="card-title">Pyramid</h2>
-          <Pyramid rows={pyramid(items)} />
+          <Pyramid rows={pyramid(boulderItems(session))} />
         </section>
       )}
       {session.blocks.map((b) =>
@@ -131,11 +142,23 @@ function SessionDetail({ id }: { id: string }) {
                   <span className="log-grade">{formatLadder(item.ladder ?? [])}</span>
                   <span className="muted">{sideName(item.side)}</span>
                   <span className={`log-result ${item.result ?? ''}`}>
-                    {item.result === 'sent' ? '✓ ' : ''}Hit {formatLadder(rungsHit(item))}
+                    {campusLabel(item)}
+                    {item.result === 'fell' && <span className="muted"> · hit {formatLadder(rungsHit(item))}</span>}
                   </span>
                 </li>
               ))}
             </ul>
+          </section>
+        ) : isHang(b) ? (
+          <section key={b.id} className="card">
+            <h2 className="card-title">{blockTitle(b)}</h2>
+            <ol className="log-list">
+              {b.items.map((item) => (
+                <li key={item.id} className={`log-item ${item.result ?? ''}`}>
+                  <span className={`log-result ${item.result ?? ''}`}>{item.result === 'sent' ? 'Done' : 'Fail'}</span>
+                </li>
+              ))}
+            </ol>
           </section>
         ) : (
         <section key={b.id} className="card">

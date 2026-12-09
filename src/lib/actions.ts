@@ -52,13 +52,14 @@ export function logItem(blockId: string, itemId: string, result: ItemResult | nu
   withTimerSync(() => updateActive((s) => S.logItem(s, blockId, itemId, result, now())));
 }
 
-/** A tap on Sent or Fell. Reads the stored result, so quick double taps can't act on a stale row. */
+/**
+ * A tap on Sent or Fell (Done or Fail on a hangboard set). Reads the stored
+ * result, so quick double taps can't act on a stale row.
+ */
 export function tapResult(blockId: string, itemId: string, button: 'sent' | 'fell'): void {
-  const item = appStore
-    .get()
-    .active?.blocks.find((b) => b.id === blockId)
-    ?.items.find((i) => i.id === itemId);
-  if (item) logItem(blockId, itemId, S.resultAfterTap(item.result, button));
+  const block = appStore.get().active?.blocks.find((b) => b.id === blockId);
+  const item = block?.items.find((i) => i.id === itemId);
+  if (block && item) logItem(blockId, itemId, S.resultAfterTap(item.result, button, S.isBoulder(block)));
 }
 
 /** Tap a rung on a campus attempt to mark it hit (or not). */

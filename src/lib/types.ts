@@ -1,7 +1,10 @@
 export type GradeSystem = 'v' | 'font';
 
-/** Boulders log a grade and sent/fell; campus logs how far up a rung ladder you got, per side. */
-export type BlockKind = 'boulder' | 'campus';
+/**
+ * Boulders log a grade and sent/fell. Hangboard logs each set as done or
+ * failed. Campus logs the rungs hit on a ladder, per side.
+ */
+export type BlockKind = 'boulder' | 'hang' | 'campus';
 export type Side = 'L' | 'R';
 
 /** One group in a routine, e.g. "Warm-up: 5 boulders, 1:00 rest". */
@@ -10,14 +13,19 @@ export interface RoutineBlock {
   /** Missing on blocks saved before campus existed: those are boulder blocks. */
   kind?: BlockKind;
   name: string;
-  /** How many boulders the block has. For campus: ladders × 2 sides. */
+  /** How many boulders (or hangboard sets) the block has. For campus: ladders × 2 sides. */
   count: number;
-  /** Rest timer started after each boulder in this block. 0 = no timer. */
+  /**
+   * Rest timer started after each boulder or hangboard set in this block.
+   * Campus rests after each ladder, once both sides are logged. 0 = no timer.
+   */
   restSec: number;
   /** Grade pre-filled on each boulder, if any. */
   targetGrade: string | null;
   /** Campus only: rung ladders, e.g. [1, 3, 5]. Each is done leading left, then right. */
   ladders?: number[][];
+  /** Hangboard only: edge depth in millimetres. */
+  edgeMm?: number;
 }
 
 export interface Routine {
@@ -45,7 +53,10 @@ export interface ChecklistItem {
 export interface SessionItem {
   id: string;
   grade: string | null;
-  /** null until logged. For campus, sent = whole ladder, fell = stopped short. */
+  /**
+   * null until logged. For a hangboard set, sent = done, fell = failed.
+   * For campus, sent = whole ladder, fell = stopped short.
+   */
   result: ItemResult | null;
   doneAt: number | null;
   /** Campus only: the target ladder, the leading side, and the rungs actually hit (ascending). */
@@ -59,6 +70,8 @@ export interface SessionBlock {
   kind?: BlockKind;
   name: string;
   restSec: number;
+  /** Hangboard only: edge depth in millimetres. */
+  edgeMm?: number;
   items: SessionItem[];
 }
 

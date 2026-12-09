@@ -2,7 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import * as actions from '../lib/actions';
 import { dismissRinging } from '../lib/engine';
 import { isIOS, isStandalone, navigate, useNow } from '../lib/hooks';
-import { formatLadder, isCampus, nextPending, routineSummary, rungButtons, rungsHit, sessionStats, sideName } from '../lib/session';
+import {
+  blockTitle,
+  campusLabel,
+  failedRung,
+  formatLadder,
+  isCampus,
+  isHang,
+  nextPending,
+  routineSummary,
+  rungButtons,
+  rungsHit,
+  sessionStats,
+  sideName,
+} from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatDate, formatElapsed, formatRest } from '../lib/time';
 import type { ChecklistItem, Session, SessionBlock, SessionItem } from '../lib/types';
@@ -204,7 +217,7 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
     <section className="card block">
       <div className="block-head">
         <div>
-          <h2 className="block-name">{block.name}</h2>
+          <h2 className="block-name">{blockTitle(block)}</h2>
           <span className="muted small">
             {logged}/{block.items.length} logged
           </span>
@@ -215,9 +228,22 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
       </div>
       {isCampus(block) ? (
         <>
-          <p className="campus-help muted small">Tap every rung you hit. Outlined rungs are the target ladder.</p>
+          <p className="campus-help muted small">
+            Tap every rung you hit. Outlined rungs are the target ladder. Rest starts after both sides.
+          </p>
           {block.items.map((item, i) => (
             <CampusRow key={item.id} blockId={block.id} item={item} set={Math.floor(i / 2) + 1} isNext={item.id === nextItemId} />
+          ))}
+        </>
+      ) : isHang(block) ? (
+        <>
+          <div className="item-row item-head muted small">
+            <span>#</span>
+            <span>Edge</span>
+            <span>Result</span>
+          </div>
+          {block.items.map((item, i) => (
+            <HangRow key={item.id} block={block} item={item} index={i} isNext={item.id === nextItemId} />
           ))}
         </>
       ) : (
@@ -234,7 +260,7 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
       )}
       {!isCampus(block) && <div className="block-foot">
         <button className="link" onClick={() => actions.addItem(block.id)}>
-          + Add boulder
+          {isHang(block) ? '+ Add set' : '+ Add boulder'}
         </button>
         {last && last.result === null && block.items.length > 0 && (
           <button className="link muted" onClick={() => actions.removeLastPending(block.id)}>
@@ -244,7 +270,7 @@ function BlockCard({ block, nextItemId }: { block: SessionBlock; nextItemId: str
       </div>}
       {editingRest && (
         <RestPicker
-          title={`${block.name} rest`}
+          title={`${blockTitle(block)} rest`}
           value={block.restSec}
           onChange={(sec) => actions.setBlockRest(block.id, sec)}
           onClose={() => setEditingRest(false)}
@@ -292,6 +318,32 @@ function ItemRow({ blockId, item, index, isNext }: { blockId: string; item: Sess
   );
 }
 
+/** A hangboard set: Done or Fail, no grade and no flash. */
+function HangRow({ block, item, index, isNext }: { block: SessionBlock; item: SessionItem; index: number; isNext: boolean }) {
+  return (
+    <div className={`item-row hang-row ${isNext ? 'next' : ''} ${item.result ?? ''}`} data-item={item.id}>
+      <span className="item-num">{index + 1}</span>
+      <span className="hang-edge">{block.edgeMm ? `${block.edgeMm} mm` : 'Set'}</span>
+      <div className="result-buttons">
+        <button
+          className={`res res-sent ${item.result === 'sent' ? 'on' : ''}`}
+          aria-pressed={item.result === 'sent'}
+          onClick={() => actions.tapResult(block.id, item.id, 'sent')}
+        >
+          Done
+        </button>
+        <button
+          className={`res res-fell ${item.result === 'fell' ? 'on' : ''}`}
+          aria-pressed={item.result === 'fell'}
+          onClick={() => actions.tapResult(block.id, item.id, 'fell')}
+        >
+          Fail
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function WarmupCard({ items }: { items: ChecklistItem[] }) {
   const done = items.filter((i) => i.done).length;
   const allDone = items.length > 0 && done === items.length;
@@ -329,6 +381,8 @@ function WarmupCard({ items }: { items: ChecklistItem[] }) {
 function CampusRow({ blockId, item, set, isNext }: { blockId: string; item: SessionItem; set: number; isNext: boolean }) {
   const ladder = item.ladder ?? [];
   const hits = rungsHit(item);
+  const missed = failedRung(item);
+  const label = campusLabel(item);
   const side = sideName(item.side);
   return (
     <div className={`item-row campus-row ${isNext ? 'next' : ''} ${item.result ?? ''}`} data-item={item.id}>
@@ -340,17 +394,13 @@ function CampusRow({ blockId, item, set, isNext }: { blockId: string; item: Sess
         <span className="campus-ladder">
           {formatLadder(ladder)} <span className="muted">{side}</span>
         </span>
-        {hits.length > 0 && (
-          <span className={`campus-hit ${item.result ?? ''}`}>
-            {item.result === 'sent' ? '✓ ' : ''}Hit {formatLadder(hits)}
-          </span>
-        )}
+        {label && <span className={`campus-hit ${item.result ?? ''}`}>{label}</span>}
       </div>
       <div className="rungs" role="group" aria-label={`Rungs hit, ${formatLadder(ladder)} ${side}`}>
         {rungButtons(item).map((rung) => (
           <button
             key={rung}
-            className={`rung ${hits.includes(rung) ? 'hit' : ''} ${ladder.includes(rung) ? 'target' : ''}`}
+            className={`rung ${hits.includes(rung) ? 'hit' : ''} ${ladder.includes(rung) ? 'target' : ''} ${rung === missed ? 'missed' : ''}`}
             aria-pressed={hits.includes(rung)}
             aria-label={`Rung ${rung}`}
             onClick={() => actions.toggleCampusRung(blockId, item.id, rung)}

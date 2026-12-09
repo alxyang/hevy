@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitTemplate } from './defaults';
+import { hangBlock, limitTemplate } from './defaults';
 import {
   addItem,
   adjustTimer,
@@ -20,17 +20,22 @@ import {
   rungsHit,
   toggleWarmup,
   setGrade,
+  boulderItems,
+  campusLabel,
+  failedRung,
+  routineSummary,
 } from './session';
 import type { Session } from './types';
 
 const T0 = 1_700_000_000_000;
 const MIN = 60_000;
 
-/** The template without its campus block, for the boulder tests. */
-function boulders() {
+/** The template with only one kind of block. */
+function only(kind: 'boulder' | 'hang' | 'campus') {
   const r = limitTemplate(T0);
-  return { ...r, blocks: r.blocks.filter((b) => b.kind !== 'campus') };
+  return { ...r, blocks: r.blocks.filter((b) => (b.kind ?? 'boulder') === kind) };
 }
+const boulders = () => only('boulder');
 
 function logNext(session: Session, result: 'sent' | 'fell', at: number): Session {
   const next = nextPending(session);
@@ -39,25 +44,30 @@ function logNext(session: Session, result: 'sent' | 'fell', at: number): Session
 }
 
 describe('template', () => {
-  it('is campus with 3:00 rest, then 5 warm-ups with 1:00 rest and 10 limit boulders with 5:00 rest', () => {
+  it('is hangboard (4 sets on 15 mm, 4 on 20 mm, 1:00 rest), campus with 3:00 rest, then 5 warm-ups and 10 limit boulders', () => {
     const r = limitTemplate(T0);
-    expect(r.blocks.map((b) => [b.name, b.count, b.restSec])).toEqual([
-      ['Campus', 6, 180],
-      ['Warm-up', 5, 60],
-      ['Limit', 10, 300],
+    expect(r.blocks.map((b) => [b.name, b.edgeMm, b.count, b.restSec])).toEqual([
+      ['Hangboard', 15, 4, 60],
+      ['Hangboard', 20, 4, 60],
+      ['Campus', undefined, 6, 180],
+      ['Warm-up', undefined, 5, 60],
+      ['Limit', undefined, 10, 300],
     ]);
-    expect(r.blocks[0].ladders).toEqual([
+    expect(r.blocks[2].ladders).toEqual([
       [1, 3, 5],
       [1, 4, 6],
       [1, 3, 6],
     ]);
+    expect(routineSummary(r)).toBe(
+      'hangboard 15 mm × 4 (1 min rest) → hangboard 20 mm × 4 (1 min rest) → campus 1-3-5, 1-4-6, 1-3-6 L/R (3 min rest) → 5 warm-up (1 min rest) → 10 limit (5 min rest)',
+    );
   });
 
-  it('becomes a session with one row per boulder and per campus side', () => {
+  it('becomes a session with one row per hangboard set, campus side and boulder', () => {
     const s = createSession(limitTemplate(T0), T0);
-    expect(s.blocks.map((b) => b.items.length)).toEqual([6, 5, 10]);
+    expect(s.blocks.map((b) => b.items.length)).toEqual([4, 4, 6, 5, 10]);
     expect(s.timer).toBeNull();
-    expect(nextPending(s)?.block.name).toBe('Campus');
+    expect(describeRef(nextPending(s)!)).toBe('Hangboard · 15 mm · set 1 of 4');
   });
 });
 
@@ -228,8 +238,39 @@ describe('result buttons', () => {
   });
 });
 
+describe('hangboard', () => {
+  it('rests 1:00 after every set, including between the 15 mm and 20 mm edges', () => {
+    let s = createSession(only('hang'), T0);
+    s = logNext(s, 'sent', T0);
+    expect(s.timer).toEqual({ startedAt: T0, endsAt: T0 + MIN, blockName: 'Hangboard · 15 mm' });
+    for (let i = 1; i <= 3; i++) s = logNext(s, 'sent', T0 + i * 2 * MIN);
+    expect(s.timer).toEqual({ startedAt: T0 + 6 * MIN, endsAt: T0 + 7 * MIN, blockName: 'Hangboard · 15 mm' });
+    expect(describeRef(nextPending(s)!)).toBe('Hangboard · 20 mm · set 1 of 4');
+    s = logNext(s, 'fell', T0 + 8 * MIN);
+    expect(s.timer).toEqual({ startedAt: T0 + 8 * MIN, endsAt: T0 + 9 * MIN, blockName: 'Hangboard · 20 mm' });
+  });
+
+  it('Done toggles without a flash', () => {
+    expect(resultAfterTap(null, 'sent', false)).toBe('sent');
+    expect(resultAfterTap('sent', 'sent', false)).toBeNull();
+    expect(resultAfterTap('sent', 'fell', false)).toBe('fell');
+  });
+
+  it('is not counted as boulders or sends', () => {
+    const s = logNext(createSession(limitTemplate(T0), T0), 'sent', T0);
+    expect(sessionStats(s)).toMatchObject({ logged: 1, boulders: 0, sends: 0 });
+    expect(boulderItems(s)).toHaveLength(15);
+  });
+
+  it('takes a custom edge and number of sets', () => {
+    const s = createSession({ ...only('hang'), blocks: [hangBlock(10, 6)] }, T0);
+    expect(s.blocks[0]).toMatchObject({ kind: 'hang', edgeMm: 10, restSec: 60 });
+    expect(s.blocks[0].items).toHaveLength(6);
+  });
+});
+
 describe('campus', () => {
-  const campusOf = (s: Session) => s.blocks[0];
+  const campusOf = (s: Session) => s.blocks.find((b) => b.kind === 'campus')!;
   const tap = (s: Session, item: number, ...rungs: number[]) => {
     for (const r of rungs) s = toggleCampusRung(s, campusOf(s).id, campusOf(s).items[item].id, r, T0);
     return s;
@@ -240,9 +281,24 @@ describe('campus', () => {
     expect(items.map((i) => `${i.ladder?.join('')}${i.side}`)).toEqual(['135L', '135R', '146L', '146R', '136L', '136R']);
   });
 
-  it('offers rungs 1 to 9', () => {
+  it('offers rungs 1 to 6, then half rungs up to 8', () => {
     const item = campusOf(createSession(limitTemplate(T0), T0)).items[0];
-    expect(rungButtons(item)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rungButtons(item)).toEqual([1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8]);
+    expect(rungButtons({ ...item, ladder: [1, 5, 9] })).toEqual([1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 9]);
+  });
+
+  it('says "Fail" with the ladder when an attempt stops short, and marks the rung it came off on', () => {
+    let s = createSession(only('campus'), T0);
+    s = tap(s, 0, 1, 3, 5);
+    s = tap(s, 5, 1, 3);
+    s = tap(s, 3, 1, 4, 6.5);
+    const items = campusOf(s).items;
+    expect(campusLabel(items[0])).toBe('✓ Hit 1-3-5');
+    expect(failedRung(items[0])).toBeNull();
+    expect(campusLabel(items[5])).toBe('Fail 1-3-6');
+    expect(failedRung(items[5])).toBe(6);
+    expect(campusLabel(items[3])).toBe('✓ Hit 1-4-6.5');
+    expect(campusLabel(items[1])).toBeNull();
   });
 
   it('records the rungs hit; reaching the top rung or higher is the full ladder', () => {
@@ -264,15 +320,39 @@ describe('campus', () => {
     expect(campusOf(s).items[0].hits).toEqual([1, 3, 5]);
   });
 
-  it('starts the 3:00 rest on the first rung only; untapping everything clears the attempt', () => {
-    let s = createSession(limitTemplate(T0), T0);
+  it('rests 3:00 once both sides of a ladder are done, not between left and right', () => {
+    let s = createSession(only('campus'), T0);
+    const block = campusOf(s);
+    const [l1, r1, l2] = block.items.map((i) => i.id);
+    s = toggleCampusRung(s, block.id, l1, 1, T0);
+    s = toggleCampusRung(s, block.id, l1, 3, T0 + 1000);
+    expect(s.timer).toBeNull();
+    s = toggleCampusRung(s, block.id, r1, 1, T0 + 20_000);
+    expect(s.timer).toEqual({ startedAt: T0 + 20_000, endsAt: T0 + 20_000 + 3 * MIN, blockName: 'Campus' });
+    // More rungs on the same side don't restart it.
+    s = toggleCampusRung(s, block.id, r1, 3, T0 + 22_000);
+    expect(s.timer?.startedAt).toBe(T0 + 20_000);
+    // Starting the next ladder ends the rest early.
+    s = toggleCampusRung(s, block.id, l2, 1, T0 + MIN);
+    expect(s.timer).toBeNull();
+  });
+
+  it('rests even if the right side is logged first', () => {
+    let s = createSession(only('campus'), T0);
+    const block = campusOf(s);
+    s = toggleCampusRung(s, block.id, block.items[1].id, 1, T0);
+    expect(s.timer).toBeNull();
+    s = toggleCampusRung(s, block.id, block.items[0].id, 1, T0 + 1000);
+    expect(s.timer?.endsAt).toBe(T0 + 1000 + 3 * MIN);
+  });
+
+  it('untapping everything clears the attempt', () => {
+    let s = createSession(only('campus'), T0);
     const block = campusOf(s);
     const id = block.items[0].id;
     s = toggleCampusRung(s, block.id, id, 1, T0);
-    expect(s.timer).toEqual({ startedAt: T0, endsAt: T0 + 3 * MIN, blockName: 'Campus' });
     s = toggleCampusRung(s, block.id, id, 3, T0 + 2000);
     s = toggleCampusRung(s, block.id, id, 5, T0 + 3000);
-    expect(s.timer?.startedAt).toBe(T0);
     s = toggleCampusRung(s, block.id, id, 5, T0 + 4000);
     expect(campusOf(s).items[0]).toMatchObject({ result: 'fell', hits: [1, 3] });
     s = toggleCampusRung(s, block.id, id, 1, T0 + 5000);
@@ -281,7 +361,7 @@ describe('campus', () => {
   });
 
   it('names the next attempt for the alarm', () => {
-    let s = createSession(limitTemplate(T0), T0);
+    let s = createSession(only('campus'), T0);
     expect(describeRef(nextPending(s)!)).toBe('Campus · 1-3-5 left');
     s = tap(s, 0, 1, 3, 5);
     expect(describeRef(nextPending(s)!)).toBe('Campus · 1-3-5 right');
@@ -300,6 +380,10 @@ describe('campus', () => {
     expect(parseLadder('1-')).toBeNull();
     expect(parseLadder('')).toBeNull();
     expect(parseLadder('1-0-3')).toBeNull();
+    expect(parseLadder('136.5')).toEqual([1, 3, 6.5]);
+    expect(parseLadder('1-3-6.5')).toEqual([1, 3, 6.5]);
+    expect(parseLadder('1-3-6.3')).toBeNull();
+    expect(parseLadder('1.3.5')).toBeNull();
   });
 });
 

@@ -626,10 +626,15 @@ input[type='range'] {
   color: var(--send);
 }
 
+.campus-hit.fell {
+  color: var(--fell);
+}
+
+/* Two rows of five: 1–5, then 6, 6.5, 7, 7.5, 8. */
 .rungs {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
 }
 
 .rung {
@@ -659,6 +664,21 @@ input[type='range'] {
   background: var(--send);
   border-color: var(--send);
   color: #04210f;
+}
+
+/* The ladder rung a failed attempt came off on. */
+.rung.missed {
+  border: 1.5px dashed var(--fell);
+  color: var(--fell);
+  background: color-mix(in srgb, var(--fell) 12%, transparent);
+}
+
+/* Hangboard */
+
+.hang-edge {
+  color: var(--muted);
+  font-weight: 650;
+  text-align: center;
 }
 
 /* Bottom: rest bar + tabs */

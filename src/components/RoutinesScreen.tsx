@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as actions from '../lib/actions';
 import { navigate } from '../lib/hooks';
 import { newId } from '../lib/id';
-import { campusBlock } from '../lib/defaults';
-import { formatLadder, isCampus, parseLadder, routineSummary } from '../lib/session';
+import { campusBlock, hangBlock } from '../lib/defaults';
+import { formatLadder, isBoulder, isCampus, isHang, parseLadder, routineSummary } from '../lib/session';
 import { useApp } from '../lib/store';
 import { formatRest } from '../lib/time';
 import type { Routine, RoutineBlock, WarmupExercise } from '../lib/types';
@@ -129,21 +129,28 @@ function RoutineEditor({ id }: { id: string }) {
       blocks: [...d.blocks, { id: newId(), name: `Block ${d.blocks.length + 1}`, count: 5, restSec: 120, targetGrade: null }],
     }));
   const addCampus = () => setDraft((d) => ({ ...d, blocks: [...d.blocks, campusBlock()] }));
+  const addHang = () => setDraft((d) => ({ ...d, blocks: [...d.blocks, hangBlock(20)] }));
   const setLadders = (blockId: string, ladders: number[][]) => setBlock(blockId, { ladders, count: ladders.length * 2 });
 
   const save = () => {
     actions.saveRoutine({
       ...draft,
       name: draft.name.trim() || 'Untitled routine',
-      blocks: draft.blocks.map((b) => ({ ...b, name: b.name.trim() || (isCampus(b) ? 'Campus' : 'Boulders') })),
+      blocks: draft.blocks.map((b) => ({
+        ...b,
+        name: b.name.trim() || (isCampus(b) ? 'Campus' : isHang(b) ? 'Hangboard' : 'Boulders'),
+      })),
     });
     navigate('routines');
   };
 
   const restBlock = draft.blocks.find((b) => b.id === restFor);
   const gradeBlock = draft.blocks.find((b) => b.id === gradeFor);
-  const boulders = draft.blocks.filter((b) => !isCampus(b)).reduce((n, b) => n + b.count, 0);
-  const campusAttempts = draft.blocks.filter(isCampus).reduce((n, b) => n + b.count, 0);
+  const total = (match: (b: RoutineBlock) => boolean) => draft.blocks.filter(match).reduce((n, b) => n + b.count, 0);
+  const boulders = total(isBoulder);
+  const hangSets = total(isHang);
+  const campusAttempts = total(isCampus);
+  const extras = [hangSets > 0 && `${hangSets} hangboard sets`, campusAttempts > 0 && `${campusAttempts} campus attempts`].filter(Boolean);
 
   return (
     <div className="page">
@@ -163,9 +170,9 @@ function RoutineEditor({ id }: { id: string }) {
       </label>
 
       <p className="muted small">
-        Each block is a group of boulders or campus ladders. After you log one, the block's rest timer starts and
-        alarms when it's time to go again. {boulders} boulders
-        {campusAttempts > 0 ? ` and ${campusAttempts} campus attempts` : ''} in total.
+        Each block is a group of boulders, hangboard sets or campus ladders. After you log one, the block's rest
+        timer starts and alarms when it's time to go again. {boulders} boulders
+        {extras.length > 0 ? `, ${extras.join(' and ')}` : ''} in total.
       </p>
 
       {draft.blocks.map((b, i) => (
@@ -203,7 +210,26 @@ function RoutineEditor({ id }: { id: string }) {
                 + Add ladder
               </button>
               <div className="editor-row">
-                <span>Rest after each side</span>
+                <span>
+                  Rest after each ladder <span className="muted small">· once both sides are done</span>
+                </span>
+                <button className="chip" onClick={() => setRestFor(b.id)}>
+                  ⏱ {formatRest(b.restSec)}
+                </button>
+              </div>
+            </>
+          ) : isHang(b) ? (
+            <>
+              <div className="editor-row">
+                <span>Edge (mm)</span>
+                <Stepper value={b.edgeMm ?? 20} min={4} max={50} label="millimetres" onChange={(edgeMm) => setBlock(b.id, { edgeMm })} />
+              </div>
+              <div className="editor-row">
+                <span>Sets</span>
+                <Stepper value={b.count} min={1} max={20} label="sets" onChange={(count) => setBlock(b.id, { count })} />
+              </div>
+              <div className="editor-row">
+                <span>Rest between sets</span>
                 <button className="chip" onClick={() => setRestFor(b.id)}>
                   ⏱ {formatRest(b.restSec)}
                 </button>
@@ -236,6 +262,9 @@ function RoutineEditor({ id }: { id: string }) {
         <button className="btn" onClick={add}>
           + Boulder block
         </button>
+        <button className="btn" onClick={addHang}>
+          + Hangboard block
+        </button>
         <button className="btn" onClick={addCampus}>
           + Campus block
         </button>
@@ -261,7 +290,10 @@ function RoutineEditor({ id }: { id: string }) {
   );
 }
 
-/** A ladder typed as "1-3-5" or "135". Only valid ladders are passed up; a bad entry reverts on blur. */
+/**
+ * A ladder typed as "1-3-5", "135" or "136.5" (6.5 is a half rung). Only valid
+ * ladders are passed up; a bad entry reverts on blur.
+ */
 function LadderInput({ value, onChange, onRemove }: { value: number[]; onChange: (l: number[]) => void; onRemove: () => void }) {
   const [text, setText] = useState(formatLadder(value));
   const input = useRef<HTMLInputElement>(null);
@@ -274,7 +306,7 @@ function LadderInput({ value, onChange, onRemove }: { value: number[]; onChange:
       <input
         ref={input}
         value={text}
-        inputMode="numeric"
+        inputMode="decimal"
         aria-label="Ladder rungs"
         aria-invalid={parseLadder(text) === null}
         placeholder="1-3-5"

@@ -18,7 +18,31 @@ export function isCampusItem(item: SessionItem): boolean {
   return Array.isArray(item.ladder);
 }
 
+export function isHang(block: { kind?: string }): boolean {
+  return block.kind === 'hang';
+}
+
+/** Blocks saved before other kinds existed have no kind: those are boulders. */
+export function isBoulder(block: { kind?: string }): boolean {
+  return !block.kind || block.kind === 'boulder';
+}
+
+/** e.g. "Hangboard · 15 mm", or just the name for other blocks. */
+export function blockTitle(block: { name: string; kind?: string; edgeMm?: number }): string {
+  return isHang(block) && block.edgeMm ? `${block.name} · ${block.edgeMm} mm` : block.name;
+}
+
 function sessionBlock(b: RoutineBlock): SessionBlock {
+  if (isHang(b)) {
+    return {
+      id: newId(),
+      kind: 'hang',
+      name: b.name,
+      restSec: b.restSec,
+      edgeMm: b.edgeMm,
+      items: Array.from({ length: Math.max(0, b.count) }, () => newItem(null)),
+    };
+  }
   if (isCampus(b)) {
     return {
       id: newId(),
@@ -79,33 +103,54 @@ export function formatLadder(ladder: number[]): string {
 }
 
 /**
- * Read a ladder typed as "1-3-5", "1 3 5" or "135" (single-digit rungs).
- * Returns null unless it has at least two rungs.
+ * Read a ladder typed as "1-3-5", "1 3 6.5", or run together as "135" or
+ * "136.5" (single-digit rungs, ".5" for a half rung). Rungs are whole or half
+ * numbers. Returns null unless it has at least two rungs.
  */
 export function parseLadder(text: string): number[] | null {
   const trimmed = text.trim();
-  const parts = /\D/.test(trimmed) ? trimmed.split(/\D+/).filter(Boolean) : trimmed.split('');
-  const rungs = parts.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  let parts: string[];
+  if (/[^\d.]/.test(trimmed)) {
+    parts = trimmed.split(/[^\d.]+/).filter(Boolean);
+  } else {
+    parts = trimmed.match(/\d(?:\.5)?/g) ?? [];
+    if (parts.join('') !== trimmed) return null;
+  }
+  const rungs = parts.map(Number).filter((n) => n > 0 && Number.isInteger(n * 2));
   return rungs.length >= 2 && rungs.length === parts.length ? rungs : null;
 }
 
-/** Rungs on the board. Campus rows offer a button for each. */
-export const CAMPUS_RUNGS = 9;
+/** Rungs on the board: whole rungs to 6, then half rungs up to 8. Campus rows offer a button for each. */
+export const CAMPUS_RUNGS = [1, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8];
 
 /** The rungs a campus attempt actually hit, e.g. [1, 3] on a 1-3-5 ladder. */
 export function rungsHit(item: SessionItem): number[] {
   return item.hits ?? [];
 }
 
-/** Buttons to show for a campus attempt: 1–9, or higher if the ladder goes higher. */
+/** Buttons to show for a campus attempt: the board's rungs, plus any other rung its ladder or hits use. */
 export function rungButtons(item: SessionItem): number[] {
-  const top = Math.max(CAMPUS_RUNGS, ...(item.ladder ?? []), ...(item.hits ?? []));
-  return Array.from({ length: top }, (_, i) => i + 1);
+  const all = new Set([...CAMPUS_RUNGS, ...(item.ladder ?? []), ...(item.hits ?? [])]);
+  return [...all].sort((a, b) => a - b);
 }
 
-/** e.g. "Limit · 4 of 10 · V5", or "Campus · 1-4-6 right" */
+/** The ladder rung a failed campus attempt came off on: the first one above the highest rung hit. */
+export function failedRung(item: SessionItem): number | null {
+  if (item.result !== 'fell' || !item.ladder) return null;
+  const top = Math.max(...rungsHit(item));
+  return item.ladder.find((r) => r > top) ?? null;
+}
+
+/** "✓ Hit 1-3-5" for a full ladder, "Fail 1-3-6" for one that stopped short, null if not logged. */
+export function campusLabel(item: SessionItem): string | null {
+  if (item.result === null) return null;
+  return item.result === 'fell' ? `Fail ${formatLadder(item.ladder ?? [])}` : `✓ Hit ${formatLadder(rungsHit(item))}`;
+}
+
+/** e.g. "Limit · 4 of 10 · V5", "Hangboard · 15 mm · set 2 of 4", or "Campus · 1-4-6 right" */
 export function describeRef(ref: ItemRef): string {
   if (ref.item.ladder) return `${ref.block.name} · ${formatLadder(ref.item.ladder)} ${sideName(ref.item.side)}`;
+  if (isHang(ref.block)) return `${blockTitle(ref.block)} · set ${ref.itemIndex + 1} of ${ref.block.items.length}`;
   const parts = [`${ref.block.name} · ${ref.itemIndex + 1} of ${ref.block.items.length}`];
   if (ref.item.grade) parts.push(ref.item.grade);
   return parts.join(' · ');
@@ -124,9 +169,23 @@ function mapItem(session: Session, blockId: string, itemId: string, fn: (i: Sess
 }
 
 /**
- * Log (or un-log, with result null) a boulder. Logging a boulder that wasn't
- * logged yet starts the block's rest timer, unless nothing is left to climb.
- * Changing the result of an already-logged boulder leaves the timer alone.
+ * Whether logging this item ends a round that the block rests after. Campus
+ * rests once both sides of a ladder are done, not between left and right;
+ * every other block rests after each item.
+ */
+function endsRound(block: SessionBlock, itemId: string): boolean {
+  if (!isCampus(block)) return true;
+  const i = block.items.findIndex((x) => x.id === itemId);
+  const partner = block.items[i % 2 === 0 ? i + 1 : i - 1];
+  return !partner || partner.result !== null;
+}
+
+/**
+ * Log (or un-log, with result null) a boulder, hangboard set or campus side.
+ * Logging one that wasn't logged yet starts the block's rest timer, unless
+ * nothing is left to do. On campus, the first side of a ladder clears any
+ * running rest and the second side starts it. Changing the result of an
+ * already-logged item leaves the timer alone.
  */
 export function logItem(session: Session, blockId: string, itemId: string, result: ItemResult | null, now: number): Session {
   const block = session.blocks.find((b) => b.id === blockId);
@@ -143,8 +202,8 @@ export function logItem(session: Session, blockId: string, itemId: string, resul
   const updated = mapItem(session, blockId, itemId, (i) => ({ ...i, result, doneAt: now }));
   const moreToClimb = nextPending(updated) !== null;
   const timer =
-    moreToClimb && block.restSec > 0
-      ? { startedAt: now, endsAt: now + block.restSec * 1000, blockName: block.name }
+    moreToClimb && block.restSec > 0 && endsRound(block, itemId)
+      ? { startedAt: now, endsAt: now + block.restSec * 1000, blockName: blockTitle(block) }
       : null;
   return touch({ ...updated, timer }, now);
 }
@@ -152,11 +211,11 @@ export function logItem(session: Session, blockId: string, itemId: string, resul
 /**
  * What a tap on a result button does. Sent cycles through
  * unlogged → sent → flash → unlogged, so a double tap logs a flash.
- * Fell toggles.
+ * Without flashes (hangboard), Sent just toggles. Fell toggles.
  */
-export function resultAfterTap(current: ItemResult | null, button: 'sent' | 'fell'): ItemResult | null {
+export function resultAfterTap(current: ItemResult | null, button: 'sent' | 'fell', allowFlash = true): ItemResult | null {
   if (button === 'fell') return current === 'fell' ? null : 'fell';
-  if (current === 'sent') return 'flash';
+  if (current === 'sent') return allowFlash ? 'flash' : null;
   if (current === 'flash') return null;
   return 'sent';
 }
@@ -251,7 +310,7 @@ export function finalizeSession(session: Session, endedAt: number, reason: EndRe
   return { ...session, blocks, endedAt, endReason: reason, timer: null };
 }
 
-/** A boulder that was sent or flashed (campus attempts don't count). */
+/** A logged item that was sent or flashed. Pass boulders only: see boulderItems. */
 export function isSend(item: SessionItem): boolean {
   return !isCampusItem(item) && (item.result === 'sent' || item.result === 'flash');
 }
@@ -291,10 +350,15 @@ export function allItems(session: Session): SessionItem[] {
   return session.blocks.flatMap((b) => b.items);
 }
 
+/** Boulders only, leaving out hangboard sets and campus attempts. */
+export function boulderItems(session: Session): SessionItem[] {
+  return session.blocks.filter(isBoulder).flatMap((b) => b.items);
+}
+
 export function sessionStats(session: Session, now = Date.now()): SessionStats {
   const items = allItems(session);
   const logged = items.filter((i) => i.result !== null);
-  const boulders = logged.filter((i) => !isCampusItem(i));
+  const boulders = boulderItems(session).filter((i) => i.result !== null);
   const sent = boulders.filter(isSend);
   return {
     durationMs: (session.endedAt ?? now) - session.startedAt,
@@ -313,7 +377,9 @@ export function routineSummary(routine: Routine): string {
     .map((b) => {
       const what = isCampus(b)
         ? `${b.name.toLowerCase()} ${(b.ladders ?? []).map(formatLadder).join(', ')} L/R`
-        : `${b.count} ${b.name.toLowerCase()}`;
+        : isHang(b)
+          ? `${blockTitle(b).toLowerCase().replace(' · ', ' ')} × ${b.count}`
+          : `${b.count} ${b.name.toLowerCase()}`;
       return `${what}${b.restSec > 0 ? ` (${formatShortRest(b.restSec)} rest)` : ''}`;
     })
     .join(' → ');

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { campusBlock, DEFAULT_LADDERS, DEFAULT_SETTINGS, defaultWarmup, limitTemplate } from './defaults';
+import { campusBlock, DEFAULT_LADDERS, DEFAULT_SETTINGS, defaultWarmup, hangBlock, limitTemplate } from './defaults';
 import type { AppState, Routine, RoutineBlock, Session, SessionItem } from './types';
 
 export interface Store<T> {
@@ -62,23 +62,32 @@ function upgradeSession(session: Session): Session {
   };
 }
 
-const isWarmUp = (b?: RoutineBlock) => b?.name === 'Warm-up' && b.kind !== 'campus' && b.count === 5 && b.restSec === 60;
-const isLimit = (b?: RoutineBlock) => b?.name === 'Limit' && b.kind !== 'campus' && b.count === 10 && b.restSec === 300;
+const isWarmUp = (b?: RoutineBlock) => b?.name === 'Warm-up' && (!b.kind || b.kind === 'boulder') && b.count === 5 && b.restSec === 60;
+const isLimit = (b?: RoutineBlock) => b?.name === 'Limit' && (!b.kind || b.kind === 'boulder') && b.count === 10 && b.restSec === 300;
 const isDefaultCampus = (b?: RoutineBlock) =>
   b?.kind === 'campus' && b.name === 'Campus' && b.restSec === 180 && JSON.stringify(b.ladders) === JSON.stringify(DEFAULT_LADDERS);
 
 /**
- * Bring an untouched starter template up to today's layout (campus, then
- * warm-up and limit boulders). Routines you have edited are left alone.
+ * Bring an untouched starter template up to today's layout: hangboard
+ * (15 mm, then 20 mm), campus, then warm-up and limit boulders. Routines you
+ * have edited are left alone.
  */
 function upgradeTemplate(routine: Routine, fromVersion: number): Routine {
   if (routine.name !== 'Limit bouldering') return routine;
-  const [a, b, c, ...rest] = routine.blocks;
-  if (fromVersion === 1 && !c && isWarmUp(a) && isLimit(b)) {
-    return { ...routine, blocks: [campusBlock(), a, b] };
+  const blocks = routine.blocks;
+  const [a, b, c] = blocks;
+  const hangs = () => [hangBlock(15), hangBlock(20)];
+  // Version 1: warm-up, limit.
+  if (fromVersion === 1 && blocks.length === 2 && isWarmUp(a) && isLimit(b)) {
+    return { ...routine, blocks: [...hangs(), campusBlock(), a, b] };
   }
-  if (fromVersion === 2 && rest.length === 0 && isWarmUp(a) && isLimit(b) && isDefaultCampus(c)) {
-    return { ...routine, blocks: [c, a, b] };
+  // Version 2: warm-up, limit, campus.
+  if (fromVersion === 2 && blocks.length === 3 && isWarmUp(a) && isLimit(b) && isDefaultCampus(c)) {
+    return { ...routine, blocks: [...hangs(), c, a, b] };
+  }
+  // Version 3: campus, warm-up, limit.
+  if (fromVersion === 3 && blocks.length === 3 && isDefaultCampus(a) && isWarmUp(b) && isLimit(c)) {
+    return { ...routine, blocks: [...hangs(), a, b, c] };
   }
   return routine;
 }
@@ -93,7 +102,7 @@ export function coerceState(raw: unknown): AppState | null {
   }
   return {
     version: 4,
-    routines: version < 3 ? s.routines.map((r) => upgradeTemplate(r, version)) : s.routines,
+    routines: version < 4 ? s.routines.map((r) => upgradeTemplate(r, version)) : s.routines,
     warmup: Array.isArray(s.warmup) ? s.warmup : defaultWarmup(),
     history: s.history.map(upgradeSession),
     active: s.active ? upgradeSession(s.active) : null,
