@@ -177,10 +177,10 @@ export function SettingsScreen() {
       <h2 className="section-title">Session</h2>
       <div className="card settings-card">
         <Toggle
-          label="Keep screen on"
+          label="Keep screen on during rests"
           checked={settings.keepAwake}
           onChange={(keepAwake) => set({ keepAwake })}
-          description="Stops the phone from sleeping during a session. Uses more battery; the alarm rings with the phone locked either way."
+          description="The phone stays awake while a rest counts down, so “Rest's up” takes over the screen when it rings. It can lock while you climb. Uses more battery; the alarm rings with the phone locked either way."
         />
         <div className="setting">
           <span className="setting-text">

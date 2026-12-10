@@ -14,7 +14,7 @@
  *   iPhone silent switch mutes it.
  */
 import type { Settings } from './types';
-import { ALARM_CYCLE_SEC, alarmTones, buildRestWav, patternLength, renderTones, warningTones } from './tones';
+import { ALARM_RING_SEC, alarmTones, buildRestWav, patternLength, renderTones, warningTones } from './tones';
 
 type AlarmPrefs = Pick<Settings, 'sound' | 'volume' | 'lockScreenAlarm' | 'vibrate' | 'notifications' | 'warningSec'>;
 
@@ -23,11 +23,8 @@ export interface AlarmMessage {
   detail: string;
 }
 
-/** Length of the beeping baked into the lock-screen track. */
-const MEDIA_ALARM_SEC = 30;
-/** How long the live (Web Audio) alarm rings before giving up. */
-const LIVE_ALARM_SEC = 30;
-const VIBRATION = Array.from({ length: 6 }, () => [400, 150, 400, 150, 400, 700]).flat();
+/** About 3 seconds of buzzing, to match the beeps. */
+const VIBRATION = [400, 150, 400, 150, 400, 500, 400, 150, 400];
 
 let ctx: AudioContext | null = null;
 let media: HTMLAudioElement | null = null;
@@ -91,7 +88,7 @@ export function armRest(endsAt: number, prefs: AlarmPrefs, message: AlarmMessage
   if (silenceSec <= 0) return;
 
   const warnBeforeSec = prefs.warningSec > 0 && prefs.warningSec < silenceSec - 1 ? prefs.warningSec : null;
-  const wav = buildRestWav({ silenceSec, warnBeforeSec, alarmSec: MEDIA_ALARM_SEC, volume: prefs.volume });
+  const wav = buildRestWav({ silenceSec, warnBeforeSec, alarmSec: ALARM_RING_SEC, volume: prefs.volume });
   mediaUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
   const el = mediaElement();
   el.src = mediaUrl;
@@ -158,8 +155,7 @@ function startLiveRing(volume: number): void {
   const c = audioContext();
   if (!c) return;
   if (c.state !== 'running') c.resume().catch(() => {});
-  ringSource = playBuffer(alarmTones(ALARM_CYCLE_SEC), ALARM_CYCLE_SEC, volume, true);
-  ringSource?.stop(c.currentTime + LIVE_ALARM_SEC);
+  ringSource = playBuffer(alarmTones(ALARM_RING_SEC), ALARM_RING_SEC + 0.05, volume, false);
 }
 
 function stopLiveRing(): void {

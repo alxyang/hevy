@@ -11,6 +11,12 @@ import { appStore, createStore } from './store';
 
 /** If we only notice the rest ended longer ago than this (app was asleep), skip the alarm. */
 const RING_GRACE_MS = 60_000;
+/**
+ * Noticed later than this (the app was in the background or the phone was
+ * locked), the alarm takes over the screen without sounding again: the
+ * lock-screen track already beeped, or you're opening the app anyway.
+ */
+const LIVE_RING_MS = 2_000;
 const TICK_MS = 250;
 
 export const ringStore = createStore<alarm.AlarmMessage | null>(null);
@@ -36,12 +42,11 @@ export function tick(): void {
 
   if (remaining <= 0) {
     const next = nextPending(session);
+    const message = { title: "Rest's up", detail: next ? `Next: ${describeRef(next)}` : 'Time to climb' };
     actions.timerElapsed();
-    if (-remaining <= RING_GRACE_MS) {
-      startRinging({ title: "Rest's up", detail: next ? `Next: ${describeRef(next)}` : 'Time to climb' }, timer.endsAt);
-    } else {
-      alarm.disarm();
-    }
+    if (-remaining <= LIVE_RING_MS) startRinging(message, timer.endsAt);
+    else if (-remaining <= RING_GRACE_MS) ringStore.set(message);
+    else alarm.disarm();
     return;
   }
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { alarmTones, buildRestWav, WAV_HEADER_BYTES } from './tones';
+import { ALARM_RING_SEC, alarmTones, buildRestWav, WAV_HEADER_BYTES } from './tones';
 import { gradeScore, hardestGrade } from './grades';
 import { formatCountdown, formatDuration } from './time';
 
 describe('rest WAV', () => {
   const sampleRate = 8000;
-  const wav = buildRestWav({ silenceSec: 60, warnBeforeSec: 10, alarmSec: 30, volume: 1, sampleRate });
+  const wav = buildRestWav({ silenceSec: 60, warnBeforeSec: 10, alarmSec: ALARM_RING_SEC, volume: 1, sampleRate });
   const view = new DataView(wav);
   const samples = new Int16Array(wav, WAV_HEADER_BYTES);
   const text = (offset: number) => String.fromCharCode(...new Uint8Array(wav, offset, 4));
@@ -23,7 +23,7 @@ describe('rest WAV', () => {
     expect(view.getUint16(22, true)).toBe(1);
     expect(view.getUint32(24, true)).toBe(sampleRate);
     expect(view.getUint16(34, true)).toBe(16);
-    expect(view.getUint32(40, true)).toBe(90 * sampleRate * 2);
+    expect(view.getUint32(40, true)).toBe(63 * sampleRate * 2);
     expect(view.getUint32(4, true)).toBe(wav.byteLength - 8);
   });
 
@@ -33,9 +33,10 @@ describe('rest WAV', () => {
     expect(loudestIn(50.6, 59.99)).toBe(0);
   });
 
-  it('beeps loudly once the rest is over', () => {
+  it('beeps loudly for 3 seconds once the rest is over, then the track ends', () => {
     expect(loudestIn(60, 60.5)).toBeGreaterThan(20000);
-    expect(loudestIn(85, 89)).toBeGreaterThan(20000);
+    expect(loudestIn(62.4, 63)).toBeGreaterThan(20000);
+    expect(samples.length).toBe(63 * sampleRate);
   });
 
   it('skips the heads-up when it would not fit', () => {
@@ -46,6 +47,9 @@ describe('rest WAV', () => {
 
   it('repeats the alarm pattern for the whole duration', () => {
     expect(alarmTones(6)).toHaveLength(15);
+    const ring = alarmTones(ALARM_RING_SEC);
+    expect(ring).toHaveLength(9);
+    expect(Math.max(...ring.map((t) => t.at + t.dur))).toBeCloseTo(3, 5);
   });
 });
 

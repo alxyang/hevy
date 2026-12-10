@@ -10,6 +10,9 @@ export interface Tone {
   freq: number;
 }
 
+/** How long the end-of-rest alarm sounds: short, so it doesn't annoy the whole gym. */
+export const ALARM_RING_SEC = 3;
+
 /** One cycle of the end-of-rest alarm: beep-beep-BEEP, then a short pause. */
 export const ALARM_CYCLE_SEC = 1.2;
 const ALARM_CYCLE: Tone[] = [
@@ -18,9 +21,11 @@ const ALARM_CYCLE: Tone[] = [
   { at: 0.36, dur: 0.24, freq: 1976 },
 ];
 
+/** As many whole alarm cycles as finish within `durationSec` (3 s: three beep-beep-BEEPs). */
 export function alarmTones(durationSec: number): Tone[] {
+  const cycleSound = patternLength(ALARM_CYCLE);
   const tones: Tone[] = [];
-  for (let start = 0; start + ALARM_CYCLE_SEC <= durationSec + 1e-9; start += ALARM_CYCLE_SEC) {
+  for (let start = 0; start + cycleSound <= durationSec + 1e-9; start += ALARM_CYCLE_SEC) {
     for (const t of ALARM_CYCLE) tones.push({ ...t, at: start + t.at });
   }
   return tones;

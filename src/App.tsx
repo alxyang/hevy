@@ -14,7 +14,8 @@ export function App() {
   const keepAwake = useApp((s) => s.settings.keepAwake);
   const notice = useApp((s) => s.notice);
   const ringing = useStore(ringStore, (m) => m);
-  useWakeLock(active !== null && keepAwake);
+  // Hold the screen on through each rest and the "Rest's up" screen; let it lock while you climb.
+  useWakeLock(keepAwake && (active?.timer != null || ringing !== null));
 
   let screen;
   switch (route.tab) {

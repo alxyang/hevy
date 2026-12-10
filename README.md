@@ -62,14 +62,20 @@ in two ways:
 | **Lock-screen alarm off** | Silent until you open the app | Can mute it | Keeps playing; the alarm mixes in |
 
 With the lock-screen alarm on, starting a rest plays a generated audio track
-that is silent for the length of the rest and then beeps for 30 seconds. The
+that is silent for the length of the rest and then beeps for 3 seconds. The
 phone's media player keeps playing it with the screen locked, so the alarm is
 on time. You'll see it as "Now Playing" on the lock screen. It follows your
 **media volume**.
 
-**Keep screen on** (off by default, to save battery) stops the phone from
-sleeping during a session. Turn it on if you'd rather glance at the timer than
-unlock, or if you use the app with the lock-screen alarm off.
+The alarm only beeps for 3 seconds, so it doesn't bother the whole gym, but
+the full-screen "Rest's up" stays until you tap it. If you open the app after
+the beeps (up to a minute later), it's waiting for you, without beeping again.
+
+**Keep screen on during rests** (off by default, to save battery) keeps the
+phone awake while a rest counts down, so "Rest's up" takes over the screen the
+moment it rings; the phone can lock again while you climb. A web app can't wake
+a locked phone, so without it you hear the beeps and see the takeover when you
+unlock.
 
 👉 Use **Settings → Test alarm** once on your phone. Tap it, lock the phone, and
 check that it rings after 10 seconds.
