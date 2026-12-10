@@ -249,7 +249,10 @@ export function SettingsScreen() {
         </button>
       </div>
 
-      <p className="muted small center">Crux · bouldering session timer</p>
+      <p className="muted small center">
+        Crux · version of{' '}
+        {new Date(__BUILD_TIME__).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+      </p>
       {confirm && <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />}
     </div>
   );

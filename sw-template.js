@@ -41,7 +41,10 @@ self.addEventListener('fetch', (event) => {
             return cached;
           });
         const timer = setTimeout(fallback, NAV_TIMEOUT_MS);
-        fetch(req)
+        // Revalidate with the server instead of trusting the HTTP cache, which
+        // GitHub Pages lets hold the page for 10 minutes after a deploy.
+        fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+          .then((res) => (res.redirected ? fetch(req) : res))
           .then((res) => {
             clearTimeout(timer);
             if (!settled) {

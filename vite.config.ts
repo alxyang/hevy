@@ -28,6 +28,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   // Relative paths so the build works at a domain root or under /<repo>/ on GitHub Pages.
   base: './',
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [react(), serviceWorker()],
   test: {
     environment: 'node',
